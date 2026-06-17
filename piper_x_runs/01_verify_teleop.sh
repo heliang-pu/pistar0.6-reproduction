@@ -13,13 +13,17 @@ GRAV_ARGS=()
 [ ${#GRAV_ARGS[@]} -gt 0 ] && echo ">>> 重力补偿覆盖: ${GRAV_ARGS[*]}"
 
 echo ">>> 手扶 [$LEADER_CAN] 主臂,观察 [$FOLLOWER_CAN] 从臂是否跟随。Ctrl-C 退出。"
-lerobot-teleoperate \
+"$PYTHON_BIN" -m lerobot.scripts.lerobot_teleoperate \
   --robot.type=piperx_follower \
   --robot.port="$FOLLOWER_CAN" \
   --robot.id="$FOLLOWER_ID" \
   --robot.require_calibration=false \
+  --robot.speed_ratio="${SPEED_RATIO:-100}" \
   --teleop.type=piperx_leader \
   --teleop.port="$LEADER_CAN" \
   --teleop.id="$LEADER_ID" \
   --teleop.require_calibration=false \
+  --teleop.manual_control=false \
+  --teleop.allow_missing_ctrl_mode_on_connect=true \
+  --teleop.first_action_timeout_s=60 \
   "${GRAV_ARGS[@]}"

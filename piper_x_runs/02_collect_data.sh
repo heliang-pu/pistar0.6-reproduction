@@ -21,23 +21,34 @@ GRAV_ARGS=()
 [ ${#GRAV_ARGS[@]} -gt 0 ] && echo ">>> 重力补偿覆盖: ${GRAV_ARGS[*]}"
 
 echo ">>> 采集到数据集: $HF_REPO  | 任务: $TASK  | 条数: $NUM_EPISODES  | push_to_hub=$PUSH_TO_HUB"
-lerobot-human-inloop-record \
+ROOT_ARGS=()
+[ -n "${DATASET_ROOT:-}" ] && ROOT_ARGS=( --dataset.root="$DATASET_ROOT" )
+
+"$PYTHON_BIN" -m lerobot.scripts.lerobot_human_inloop_record \
   --robot.type=piperx_follower \
   --robot.port="$FOLLOWER_CAN" \
   --robot.id="$FOLLOWER_ID" \
   --robot.require_calibration=false \
+  --robot.speed_ratio="${SPEED_RATIO:-100}" \
   "${CAM_ARGS[@]}" \
   --teleop.type=piperx_leader \
   --teleop.port="$LEADER_CAN" \
   --teleop.id="$LEADER_ID" \
   --teleop.require_calibration=false \
+  --teleop.manual_control=false \
+  --teleop.allow_missing_ctrl_mode_on_connect=true \
+  --teleop.first_action_timeout_s=60 \
   "${GRAV_ARGS[@]}" \
   --dataset.repo_id="$HF_REPO" \
+  "${ROOT_ARGS[@]}" \
   --dataset.single_task="$TASK" \
   --dataset.num_episodes="$NUM_EPISODES" \
   --dataset.episode_time_s="$EPISODE_TIME_S" \
   --dataset.reset_time_s="$RESET_TIME_S" \
+  --dataset.fps=30 \
+  --dataset.video="$DATASET_VIDEO" \
   --dataset.push_to_hub="$PUSH_TO_HUB" \
-  --display_data=true
+  --display_data="$DISPLAY_DATA" \
+  --display_compressed_images="$DISPLAY_COMPRESSED_IMAGES"
 
-echo ">>> 采集结束。质检: lerobot-dataset-report --dataset $HF_REPO"
+echo ">>> 采集结束。质检: lerobot-dataset-report --dataset $HF_REPO${DATASET_ROOT:+ --root $DATASET_ROOT}"

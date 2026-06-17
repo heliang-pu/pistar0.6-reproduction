@@ -1,29 +1,28 @@
-<h1 align="center">Evo-RL</h1>
+<h1 align="center">FMC3-RobotLab</h1>
 
 <p align="center">
-  <a href="https://MINT-SJTU.github.io/Evo-RL/"><img alt="project website" src="https://img.shields.io/badge/Project-Website-0ea5e9"/></a>
+  <a href="https://github.com/Fmc3-Robotics-Devs/fmc3-piperx-pistar6"><img alt="FMC3 repository" src="https://img.shields.io/badge/FMC3-Repository-0ea5e9"/></a>
   <a href="https://github.com/huggingface/lerobot"><img alt="lerobot version" src="https://img.shields.io/badge/LeRobot-0.4.4-f59e0b"/></a>
-  <a href="https://evorl.example.com/wechat-post"><img alt="wechat post" src="https://img.shields.io/badge/WeChat-Official%20Post-07c160"/></a>
-  <a href="#community-channels"><img alt="wechat group join us" src="https://img.shields.io/badge/WeChat%20Group-Join%20Us-a855f7?logo=wechat&logoColor=white"/></a>
-  <a href="#citation"><img alt="paper coming soon" src="https://img.shields.io/static/v1?label=Paper&message=Coming%20Soon&color=9ca3af"/></a>
   <a href="#model--dataset"><img alt="hugging face model coming soon" src="https://img.shields.io/static/v1?label=%F0%9F%A4%97%20Model&message=Coming%20Soon&color=9ca3af"/></a>
   <a href="#model--dataset"><img alt="hugging face dataset coming soon" src="https://img.shields.io/static/v1?label=%F0%9F%A4%97%20Dataset&message=Coming%20Soon&color=9ca3af"/></a>
   <a href="./LICENSE"><img alt="license" src="https://img.shields.io/badge/License-Apache--2.0-ef4444"/></a>
 </p>
 
-<p align="center"><strong>SJTU &amp; Evo-Tech</strong></p>
+<p align="center"><strong>FMC3 Robotics</strong></p>
+
+<p align="center">📖 Read this in other languages: English (current) ｜ <a href="./README.zh-CN.md">简体中文</a></p>
 
 <p align="center"><strong>Architecture Overview</strong></p>
 
 <p align="center">
-  <img alt="Evo-RL Pipeline Overview" src="./website/assets/images/overview.png" width="96%"/>
+  <img alt="FMC3-RobotLab Pipeline Overview" src="./website/assets/images/overview.png" width="96%"/>
 </p>
 
-## 🎯 Evo-RL Focus
+## 🎯 FMC3-RobotLab Focus
 
-- **Open real-world RL on two platforms**: we build and release full real-world RL pipelines on SO101 and AgileX (PiPER/PiPER-X).
-- **Open code, models, and datasets for reproducibility**: we continuously release runnable offline RL assets so more people can reproduce results and apply them to real-world tasks.
-- **Open algorithm and community co-evolution**: we reproduce existing real-world RL methods, propose new methods, and keep publishing data/benchmarks to grow a collaborative open-source community.
+- **FMC3 internal robot learning stack**: we maintain one practical codebase for teleoperation, data collection, replay, imitation learning, human-in-the-loop collection, and real-world RL.
+- **PiperX-first hardware workflows**: we support AgileX/松灵 PiPER and PiPER-X single-arm and dual-arm workflows with CAN-based leader/follower operation.
+- **LeRobot-compatible foundation**: we keep LeRobot-compatible commands, datasets, policies, and robot registration names so internal experiments can reuse upstream tooling.
 
 ## 🚀 News
 
@@ -73,17 +72,21 @@
 
 **LeRobot-aligned foundation:** we use LeRobot as the base of this codebase because its inference and data-collection logic are highly aligned with real-world RL workflows.
 
+> 📑 **PiPER-X single-arm command handbook (松灵单臂):** for a copy-pasteable, source-verified end-to-end walkthrough of the full Pi\*0.6 (`pistar06`) + ACP loop on the AgileX PiPER-X single-arm leader-follower, see [docs/pistar06_piperx_single_arm_pipeline.md](docs/pistar06_piperx_single_arm_pipeline.md).
+
 <a id="installation"></a>
 
 ### 1) Installation
 
 ```bash
-git clone https://github.com/MINT-SJTU/Evo-RL.git
-cd Evo-RL
-conda create -y -n evo-rl python=3.10
-conda activate evo-rl
+git clone git@github.com:Fmc3-Robotics-Devs/fmc3-piperx-pistar6.git FMC3-RobotLab
+cd FMC3-RobotLab
+conda create -y -n fmc3-robotlab python=3.10
+conda activate fmc3-robotlab
 pip install -e .
 ```
+
+> Compatibility note: the Python package and CLI entry points intentionally keep the `lerobot` / `lerobot-*` names. This preserves compatibility with LeRobot datasets, policy checkpoints, robot registrations, and existing FMC3 run scripts.
 
 For setup details and platform-specific dependencies, follow the official [LeRobot configuration guide](https://huggingface.co/docs/lerobot/installation).
 
@@ -555,36 +558,22 @@ Iterative training loop (abstract):
 
 ## Community Channels
 
-- WeChat official post: [Coming Soon](https://evorl.example.com/wechat-post)
 - Documentation: [`docs/README.md`](./docs/README.md)
-- GitHub Issues: [Create an issue](https://github.com/MINT-SJTU/Evo-RL/issues)
-- Email: business@evomind-tech.com
-- WeChat group QR code:
-
-<p align="center">
-  <img alt="EvoMind WeChat QR" src="./website/assets/images/rlgroup.jpg" width="220"/>
-</p>
-
-- So101 Supplier WeChat Contact, So101 设备提供商:
-<p align="center">
-  <img alt="So101 Supplier" src="./website/assets/images/so101provider.jpg" width="220"/>
-</p>
+- GitHub Issues: [Create an issue](https://github.com/Fmc3-Robotics-Devs/fmc3-piperx-pistar6/issues)
+- Internal owner: FMC3 Robotics
 
 ## Affiliations
 
-<p align="center">
-  <img alt="SJTU community visual" src="./website/assets/images/sjtu.png" height="68"/>
-  <img alt="EvoMind" src="./website/assets/images/evomind1.png" height="60"/>
-</p>
+FMC3-RobotLab is maintained by FMC3 Robotics for internal robot learning research and deployment workflows.
 
 ## Citation
 
 ```bibtex
-@misc{evorl2026,
-  title        = {Evo-RL: Towards Iterative Policy Improvement in Real-World Offline RL},
-  author       = {Evo-RL Contributors},
+@misc{fmc3robotlab2026,
+  title        = {FMC3-RobotLab: FMC3 Robotics Internal Robot Learning Stack},
+  author       = {FMC3 Robotics},
   year         = {2026},
-  howpublished = {\url{https://github.com/MINT-SJTU/Evo-RL}}
+  howpublished = {\url{https://github.com/Fmc3-Robotics-Devs/fmc3-piperx-pistar6}}
 }
 ```
 
@@ -592,6 +581,6 @@ Iterative training loop (abstract):
 
 Apache-2.0. See [LICENSE](./LICENSE).
 
-## Star History
+## Upstream Acknowledgements
 
-[![Star History Chart](https://api.star-history.com/image?repos=MINT-SJTU/Evo-RL&type=date&legend=top-left)](https://www.star-history.com/?repos=MINT-SJTU%2FEvo-RL&type=date&legend=top-left)
+FMC3-RobotLab is built on LeRobot and Evo-RL. Upstream command names and package paths are retained where they are part of the working robotics interface.

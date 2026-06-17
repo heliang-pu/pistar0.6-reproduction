@@ -41,6 +41,8 @@ The whole pipeline is a closed loop. Understanding the data flow between stages 
 4. **Policy train** (`lerobot-train` with `--acp.enable=true`) → trains an advantage-conditioned VLA policy using the binary indicator column.
 5. **Rollout** (`lerobot-human-inloop-record` again, with `--policy.path=...`) → deploy policy, collect next round, merge, repeat.
 
+> Copy-pasteable, source-verified command walkthrough of this exact loop on AgileX PiPER-X single-arm leader-follower hardware: [docs/pistar06_piperx_single_arm_pipeline.md](docs/pistar06_piperx_single_arm_pipeline.md).
+
 ### ACP (Advantage-Conditioned Policy) — the key mechanism
 
 ACP conditions the policy by **injecting a tag into the task text** (not via a separate model input). This is why the README states the policy "must support text/task input."
@@ -54,6 +56,15 @@ ACP conditions the policy by **injecting a tag into the task text** (not via a s
 
 Value implementations live under `src/lerobot/values/<name>/` and mirror the policy plugin layout: `configuration_*.py` (registered via `@PreTrainedConfig.register_subclass("<name>")`), `modeling_*.py` (a `PreTrainedPolicy` subclass implementing `forward`, `predict_value`, and `build_training_raw_batch_hook`), and `processor_*.py` (`make_<name>_pre_post_processors`). Only `pistar06` exists today, and `--value.type` is hard-checked against `"pistar06"` in [configs/value_train.py](src/lerobot/configs/value_train.py) and [scripts/lerobot_value_infer.py](src/lerobot/scripts/lerobot_value_infer.py) — adding a new value type requires relaxing those checks.
 
+### Evo-RL-specific policies & the policy registry
+
+Beyond the upstream LeRobot policy set, this repo adds its own policies under `src/lerobot/policies/`, all discovered through `policies/factory.py` via the same `@PreTrainedConfig.register_subclass("<name>")` decorator:
+
+- **`evo1`** ([src/lerobot/policies/evo1/](src/lerobot/policies/evo1/)) — Evo-RL's own VLA: an InternVL3 embedder (`internvl3_embedder.py`) + flow-matching action head (`flow_matching.py`), `EVO1Policy` in `modeling_evo1.py`. Two-stage training via `--policy.training_stage`: `stage1` freezes the VLM and trains only the action head; `stage2` finetunes both. `resume_pretrain=true` is the stage1→stage2 handoff (load weights only, fresh optimizer/scheduler). Needs `flash-attn` matched exactly to your torch/CUDA/Python/ABI — see [evo1/README.md](src/lerobot/policies/evo1/README.md) and `evo1/KNOWN_ISSUES.md` before training.
+- **RL-side policies** `sac`, `sarm`, and the reward classifier under `sac/reward_model/` (registered `reward_classifier`) back the HIL-SERL infra in `rl/`.
+
+The `feature/port-lerobot-policies` branch is widening the factory to register **every** upstream LeRobot policy name (`eo1`, `groot`, `molmoact2`, `multi_task_dit`, `vla_jepa`, `wall_x`, `xvla`, ...) while keeping the Evo-RL-only policies intact; the contract is pinned by [tests/policies/test_policy_registry_port.py](tests/policies/test_policy_registry_port.py) (asserts the expected set is a subset of `PreTrainedConfig.get_known_choices()`). Add new policy names to that test when porting more.
+
 ### Human-in-the-loop recording
 
 [lerobot_human_inloop_record.py](src/lerobot/scripts/lerobot_human_inloop_record.py) wraps recording with an intervention state machine (teleop can take over from the policy via the `i` hotkey). It auto-enables collector-id tracking and writes these extra columns vs. plain `lerobot-record`:
@@ -62,7 +73,7 @@ Hotkeys: `i` intervention toggle, `s` success+end, `f` failure+end, `→` end lo
 
 ## Code layout
 
-- `src/lerobot/` — the installed package (named `lerobot`). Upstream subsystems: `policies/`, `datasets/`, `robots/`, `teleoperators/`, `cameras/`, `motors/`, `processor/`, `optim/`, `envs/`, `transport/`, `async_inference/`.
+- `src/lerobot/` — the installed package (named `lerobot`). Upstream subsystems: `policies/`, `datasets/`, `robots/`, `teleoperators/`, `cameras/`, `motors/`, `processor/`, `optim/`, `envs/`, `transport/`, `async_inference/`. Evo-RL-only policies live in `policies/` too: `evo1/`, `sac/`, `sarm/` (see "Evo-RL-specific policies" above).
 - `src/lerobot/values/` — **Evo-RL**: value function plugins.
 - `src/lerobot/rl/` — **Evo-RL** ACP code (`acp_hook.py`, `acp_tags.py`, `acp_dataset_stats.py`) plus upstream HIL-SERL actor/learner RL infra (`actor.py`, `learner.py`, `buffer.py`, `gym_manipulator.py`, ...).
 - `src/lerobot/scripts/` — all CLI entry points. Evo-RL-specific: `lerobot_human_inloop_record.py`, `lerobot_value_train.py`, `lerobot_value_infer.py`, `lerobot_dataset_report.py`, `lerobot_export_boundary_frames.py`.

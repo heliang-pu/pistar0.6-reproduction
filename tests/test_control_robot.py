@@ -285,6 +285,48 @@ def test_record_loop_sets_leader_manual_control_during_reset():
     assert teleop.manual_control_calls == [True]
 
 
+def test_record_loop_respects_configured_manual_control_false_during_teleop_only_recording():
+    class MockTeleopWithManualControl(MockTeleop):
+        def __init__(self, config):
+            super().__init__(config)
+            self.manual_control_calls = []
+
+        def set_manual_control(self, enabled: bool) -> None:
+            self.manual_control_calls.append(enabled)
+
+    robot = MockRobot(MockRobotConfig())
+    teleop_config = MockTeleopConfig()
+    teleop_config.manual_control = False
+    teleop = MockTeleopWithManualControl(teleop_config)
+    robot.connect()
+    teleop.connect()
+    try:
+        record_loop(
+            robot=robot,
+            events={
+                "exit_early": True,
+                "rerecord_episode": False,
+                "stop_recording": False,
+                "toggle_intervention": False,
+                "episode_outcome": None,
+            },
+            fps=30,
+            teleop_action_processor=lambda x: x[0],
+            robot_action_processor=lambda x: x[0],
+            robot_observation_processor=lambda x: x,
+            teleop=teleop,
+            policy=None,
+            control_time_s=0.1,
+        )
+    finally:
+        if teleop.is_connected:
+            teleop.disconnect()
+        if robot.is_connected:
+            robot.disconnect()
+
+    assert teleop.manual_control_calls == [False]
+
+
 def test_save_and_load_failure_reset_pose(tmp_path):
     robot = MockRobot(MockRobotConfig(n_motors=2, random_values=False, static_values=[12.5, -3.0]))
     robot.connect()

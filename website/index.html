@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Evo-RL | Continuous Open-Source Real-World RL</title>
-  <meta name="description" content="Evo-RL: continuous open-source real-world reinforcement learning on SO101 and AgileX PiPER, with a full reproducible CLI pipeline." />
+  <title>FMC3-RobotLab | FMC3 Robotics Internal Robot Learning Stack</title>
+  <meta name="description" content="FMC3-RobotLab: FMC3 Robotics' internal robot learning stack for PiperX teleoperation, data collection, replay, imitation learning, human-in-the-loop collection, and real-world RL." />
+  <link rel="icon" href="data:," />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -16,8 +17,8 @@
 
   <header class="site-header">
     <a class="brand" href="#top">
-      <span class="brand-mark">EVO</span>
-      <span class="brand-name">Evo-RL</span>
+      <span class="brand-mark">FMC3</span>
+      <span class="brand-name">FMC3-RobotLab</span>
     </a>
     <div class="header-right">
       <nav class="site-nav">
@@ -57,24 +58,24 @@
 
     <section class="hero section reveal">
       <div class="hero-left">
-        <p class="eyebrow">Continuous Open-Source Real-World RL</p>
+        <p class="eyebrow">FMC3 Internal Robot Learning Stack</p>
         <h1>
-          Evo-RL
-          <span>SO101 to AgileX PiPER</span>
+          FMC3-RobotLab
+          <span>PiperX to Real-World RL</span>
         </h1>
         <p class="hero-summary">
-          A LeRobot-aligned, full-pipeline real-world offline RL workflow for real robots: collect rollout data,
-          train value functions and policies offline, infer advantage tags, and iterate deployment in a closed loop.
+          An FMC3 Robotics internal, LeRobot-compatible workflow for real robots: teleoperate PiperX,
+          collect rollout data, train value functions and policies offline, run replay, and iterate deployment in a closed loop.
         </p>
 
         <div class="news-pill">
           <span>NEWS</span>
-          <strong>February 26, 2026</strong>
-          <em>First SO101 real-world RL baseline + reproducible CLI released.</em>
+          <strong>March 7, 2026</strong>
+          <em>AgileX/松灵 PiPER and PiPER-X real-world RL support added.</em>
         </div>
 
         <div class="hero-actions">
-          <a class="btn btn-primary" href="https://github.com/MINT-SJTU/Evo-RL" target="_blank" rel="noreferrer">GitHub Repo</a>
+          <a class="btn btn-primary" href="https://github.com/Fmc3-Robotics-Devs/fmc3-piperx-pistar6" target="_blank" rel="noreferrer">GitHub Repo</a>
           <a class="btn btn-ghost" href="https://huggingface.co/docs/lerobot/index" target="_blank" rel="noreferrer">LeRobot Docs</a>
         </div>
       </div>
@@ -101,11 +102,11 @@ lerobot-train
             <p class="stat-value" data-target="2">0</p>
           </article>
           <article class="stat-card">
-            <p class="stat-label">Open Task Datasets</p>
+            <p class="stat-label">Task Datasets</p>
             <p class="stat-value" data-target="0">0</p>
           </article>
           <article class="stat-card">
-            <p class="stat-label">Open Models</p>
+            <p class="stat-label">Policy Models</p>
             <p class="stat-value" data-target="0">0</p>
           </article>
           <article class="stat-card">
@@ -117,27 +118,28 @@ lerobot-train
     </section>
 
     <section class="logo-row section reveal">
-      <img src="assets/images/sjtu.png" alt="SJTU community visual" />
-      <img src="assets/images/evomind1.png" alt="EvoMind" />
+      <span class="brand-mark">FMC3</span>
+      <span class="brand-name">FMC3 Robotics</span>
+      <span class="brand-name">LeRobot-Compatible Stack</span>
     </section>
 
     <section id="focus" class="section reveal">
       <div class="section-heading">
         <p class="eyebrow">Project Focus</p>
-        <h2>Open Infrastructure for Real-World RL</h2>
+        <h2>Internal Infrastructure for Real-World RL</h2>
       </div>
       <div class="card-grid three">
         <article class="glass-card">
-          <h3>Open real-world RL pipeline</h3>
-          <p>Runnable workflows on SO101 and AgileX PiPER covering collection, offline value/policy training, and iterative deployment.</p>
+          <h3>Internal real-world RL pipeline</h3>
+          <p>Runnable workflows on AgileX/松灵 PiPER and PiPER-X covering teleoperation, collection, offline value/policy training, and iterative deployment.</p>
         </article>
         <article class="glass-card">
-          <h3>Reproducible assets</h3>
-          <p>Codebase, model layout, dataset structure, and command-line templates are released to reduce setup friction and improve reproducibility.</p>
+          <h3>Reusable internal assets</h3>
+          <p>Codebase, model layout, dataset structure, and command-line templates are kept consistent to reduce setup friction across FMC3 experiments.</p>
         </article>
         <article class="glass-card">
-          <h3>Community co-evolution</h3>
-          <p>Reproduce existing real-world RL methods, extend value/policy variants, and continuously publish experiments and benchmarks for collective progress.</p>
+          <h3>FMC3 workflow iteration</h3>
+          <p>Reproduce real-world RL methods, extend value/policy variants, and keep improving internal task data, evaluations, and robot deployment loops.</p>
         </article>
       </div>
     </section>
@@ -171,7 +173,7 @@ lerobot-train
             <button class="metric-btn" data-metric="advantage">Advantage</button>
             <button class="metric-btn" data-metric="success">Success Rate</button>
           </div>
-          <canvas id="signalChart" width="960" height="480" aria-label="Evo-RL signals chart"></canvas>
+          <canvas id="signalChart" width="960" height="480" aria-label="FMC3-RobotLab signals chart"></canvas>
           <p class="chart-note">Illustrative trend view for project webpage. Replace with your run logs for paper-ready plots.</p>
         </article>
 
@@ -253,7 +255,7 @@ lerobot-train
         <img src="assets/images/VLA_architecture.jpg" alt="VLA architecture" />
         <div>
           <p>
-            Evo-RL reuses LeRobot's practical data and inference stack while adding value-guided
+            FMC3-RobotLab keeps LeRobot's practical data and inference stack while adding FMC3 PiperX workflows and value-guided
             filtering signals (`value`, `advantage`, `acp_indicator`) to improve iterative policy training.
           </p>
           <p>
@@ -319,7 +321,7 @@ lerobot-train
 
     <section id="community" class="section reveal">
       <div class="section-heading">
-        <p class="eyebrow">Model & Community</p>
+        <p class="eyebrow">Model & Internal Updates</p>
         <h2>Links and Contact</h2>
       </div>
       <div class="card-grid two community-grid">
@@ -333,14 +335,14 @@ lerobot-train
         </article>
 
         <article class="glass-card qr-card">
-          <h3>WeChat Group</h3>
-          <p class="qr-desc">Scan to join EvoMind's WeChat community and follow project updates.</p>
+          <h3>Internal Contact</h3>
+          <p class="qr-desc">FMC3 Robotics internal project updates are maintained in the company repository.</p>
           <div class="qr-frame">
-            <img src="assets/images/evomind_wechat.jpg" alt="EvoMind WeChat QR code" />
+            <img src="assets/images/evomind_wechat.jpg" alt="FMC3 Robotics internal contact QR code" />
           </div>
           <p class="qr-caption">
             <span class="qr-contact-label">Contact</span>
-            <a class="qr-email" href="mailto:business@evomind-tech.com">business@evomind-tech.com</a>
+            <span class="qr-email">FMC3 Robotics</span>
           </p>
         </article>
       </div>
@@ -353,18 +355,18 @@ lerobot-train
       </div>
       <article class="glass-card citation-card">
         <button class="copy-btn" id="copyBib" type="button">Copy BibTeX</button>
-        <pre id="bibtex"><code>@misc{evorl2026,
-  title        = {Evo-RL: Continuous Open-Source Real-World RL on SO101 and Beyond},
-  author       = {Evo-RL Contributors},
+        <pre id="bibtex"><code>@misc{fmc3robotlab2026,
+  title        = {FMC3-RobotLab: FMC3 Robotics Internal Robot Learning Stack},
+  author       = {FMC3 Robotics},
   year         = {2026},
-  howpublished = {\url{https://github.com/MINT-SJTU/Evo-RL}}
+  howpublished = {\url{https://github.com/Fmc3-Robotics-Devs/fmc3-piperx-pistar6}}
 }</code></pre>
       </article>
     </section>
   </main>
 
   <footer class="site-footer">
-    <p>Evo-RL • Apache-2.0 • <span id="year"></span></p>
+    <p>FMC3-RobotLab • Apache-2.0 • <span id="year"></span></p>
   </footer>
 
   <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>

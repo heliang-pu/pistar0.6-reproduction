@@ -18,7 +18,16 @@ from .batch_processor import AddBatchDimensionProcessorStep
 from .converters import (
     batch_to_transition,
     create_transition,
+    from_tensor_to_numpy,
+    identity_transition,
+    observation_to_transition,
+    policy_action_to_transition,
+    robot_action_observation_to_transition,
+    robot_action_to_transition,
     transition_to_batch,
+    transition_to_observation,
+    transition_to_policy_action,
+    transition_to_robot_action,
 )
 from .core import (
     EnvAction,
@@ -73,16 +82,32 @@ from .policy_robot_bridge import (
     PolicyActionToRobotActionProcessorStep,
     RobotActionToPolicyActionProcessorStep,
 )
-from .rename_processor import RenameObservationsProcessorStep
+from .relative_action_processor import (
+    AbsoluteActionsProcessorStep,
+    RelativeActionsProcessorStep,
+    to_absolute_actions,
+    to_relative_actions,
+)
+from .rename_processor import RenameObservationsProcessorStep, rename_stats
 from .tokenizer_processor import ActionTokenizerProcessorStep, TokenizerProcessorStep
 
 __all__ = [
+    "AbsoluteActionsProcessorStep",
     "ActionProcessorStep",
     "AddTeleopActionAsComplimentaryDataStep",
     "AddTeleopEventsAsInfoStep",
     "ComplementaryDataProcessorStep",
     "batch_to_transition",
     "create_transition",
+    "from_tensor_to_numpy",
+    "identity_transition",
+    "observation_to_transition",
+    "policy_action_to_transition",
+    "robot_action_observation_to_transition",
+    "robot_action_to_transition",
+    "transition_to_observation",
+    "transition_to_policy_action",
+    "transition_to_robot_action",
     "DeviceProcessorStep",
     "DoneProcessorStep",
     "EnvAction",
@@ -108,9 +133,11 @@ __all__ = [
     "ProcessorKwargs",
     "ProcessorStep",
     "ProcessorStepRegistry",
+    "RelativeActionsProcessorStep",
     "RobotAction",
     "RobotActionProcessorStep",
     "RobotObservation",
+    "rename_stats",
     "RenameObservationsProcessorStep",
     "RewardClassifierProcessorStep",
     "RewardProcessorStep",
@@ -126,6 +153,8 @@ __all__ = [
     "transition_to_batch",
     "TransitionKey",
     "TruncatedProcessorStep",
+    "to_absolute_actions",
+    "to_relative_actions",
     "UnnormalizerProcessorStep",
     "VanillaObservationProcessorStep",
 ]

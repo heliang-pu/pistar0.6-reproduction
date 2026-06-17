@@ -167,6 +167,8 @@ def record_loop(
         teleop_arm_for_mode_switch = teleop
     elif isinstance(teleop, list):
         teleop_arm_for_mode_switch = teleop_arm
+    teleop_config = getattr(teleop_arm_for_mode_switch, "config", None)
+    configured_manual_control = getattr(teleop_config, "manual_control", True)
 
     def set_teleop_manual_control(enabled: bool) -> None:
         if teleop_arm_for_mode_switch is None:
@@ -179,8 +181,9 @@ def record_loop(
             logging.exception("Failed to switch teleop manual-control mode to %s", enabled)
 
     if policy is None:
-        # During reset/teleop-only loops keep leader backdrivable for manual dragging.
-        set_teleop_manual_control(True)
+        # During reset/teleop-only loops, keep the configured teleop manual-control mode.
+        # Piper users may explicitly set manual_control=false to keep gripper command frames alive.
+        set_teleop_manual_control(configured_manual_control)
 
     # Reset policy and processor if they are provided
     if policy is not None and preprocessor is not None and postprocessor is not None:
@@ -252,7 +255,7 @@ def record_loop(
             if intervention_enabled:
                 if intervention_state == INTERVENTION_STATE_POLICY:
                     intervention_state = INTERVENTION_STATE_ACTIVE
-                    set_teleop_manual_control(True)
+                    set_teleop_manual_control(configured_manual_control)
                     logging.info("Intervention enabled (S1): teleop actions now override policy execution.")
                 else:
                     intervention_state = INTERVENTION_STATE_RELEASE

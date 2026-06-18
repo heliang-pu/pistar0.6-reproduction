@@ -201,6 +201,19 @@ def make_identity_calibration():
     }
 
 
+def make_shifted_calibration():
+    return {
+        key: MotorCalibration(
+            id=idx,
+            drive_mode=0,
+            homing_offset=100000,
+            range_min=-200000,
+            range_max=300000,
+        )
+        for idx, key in enumerate(PIPER_ACTION_KEYS)
+    }
+
+
 def wait_until(predicate, timeout_s: float = 0.2, poll_s: float = 0.005) -> bool:
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
@@ -422,7 +435,7 @@ def test_piper_follower_connect_rolls_back_connected_cameras(monkeypatch):
 def test_piper_require_calibration_false_allows_uncalibrated_control(monkeypatch):
     patch_fake_sdk(monkeypatch)
 
-    teleop = PiperLeader(PiperLeaderConfig(port="can1", require_calibration=False))
+    teleop = PiperLeader(PiperLeaderConfig(port="can1", manual_control=False, require_calibration=False))
     robot = PiperFollower(PiperFollowerConfig(port="can0", require_calibration=False))
 
     teleop.connect(calibrate=False)
@@ -430,8 +443,36 @@ def test_piper_require_calibration_false_allows_uncalibrated_control(monkeypatch
     try:
         action = teleop.get_action()
         sent = robot.send_action(action)
-        assert sent["joint_1.pos"] == 11.0
-        assert sent["gripper.pos"] == 43.0
+        assert sent["joint_1.pos"] == 10.0
+        assert sent["gripper.pos"] == 42.0
+    finally:
+        teleop.disconnect()
+        robot.disconnect()
+
+
+def test_piper_require_calibration_false_ignores_loaded_calibration_for_one_to_one(monkeypatch):
+    patch_fake_sdk(monkeypatch)
+
+    teleop = PiperLeader(
+        PiperLeaderConfig(port="can1", manual_control=False, require_calibration=False)
+    )
+    robot = PiperFollower(PiperFollowerConfig(port="can0", require_calibration=False))
+    teleop.calibration = make_shifted_calibration()
+    robot.calibration = make_shifted_calibration()
+    action = {key: float((idx + 1) * 10) for idx, key in enumerate(PIPER_ACTION_KEYS)}
+
+    teleop.connect(calibrate=False)
+    robot.connect(calibrate=False)
+    try:
+        sent = robot.send_action(action)
+        teleop.send_feedback(action)
+
+        assert robot.arm.last_joint == (10000, 20000, 30000, 40000, 50000, 60000)
+        assert teleop.arm.last_joint == (10000, 20000, 30000, 40000, 50000, 60000)
+        assert robot.arm.last_gripper[0] == 70000
+        assert teleop.arm.last_gripper[0] == 70000
+        assert sent["joint_1.pos"] == 10.0
+        assert sent["gripper.pos"] == 70.0
     finally:
         teleop.disconnect()
         robot.disconnect()
@@ -627,8 +668,8 @@ def test_piper_leader_gravity_comp_manual_control_uses_mit(monkeypatch):
 
     monkeypatch.setitem(sys.modules, "pinocchio", FakePinocchio)
 
-    teleop = PiperLeader(
-        PiperLeaderConfig(
+    teleop = PiperXLeader(
+        PiperXLeaderConfig(
             port="can1",
             manual_control=True,
             gravity_comp_control_hz=200.0,
@@ -650,6 +691,134 @@ def test_piper_leader_gravity_comp_manual_control_uses_mit(monkeypatch):
         time.sleep(0.03)
         assert len(teleop.arm.joint_mit_calls) == calls_after_stop
         assert teleop.arm.gripper_calls[-1][2] == 0x01
+    finally:
+        teleop.disconnect()
+
+
+def test_piper_leader_gravity_comp_ramps_torque_on_start(monkeypatch):
+    patch_fake_sdk(monkeypatch)
+
+    class FakeModel:
+        def __init__(self):
+            self.nq = 6
+            self.nv = 6
+            self.gravity = SimpleNamespace(linear=None)
+
+        def createData(self):
+            return object()
+
+    class FakeRobotWrapper:
+        @staticmethod
+        def BuildFromURDF(urdf_path, package_dirs):
+            del urdf_path, package_dirs
+            return SimpleNamespace(model=FakeModel(), data=object())
+
+    class FakePinocchio:
+        RobotWrapper = FakeRobotWrapper
+
+        @staticmethod
+        def rnea(model, data, q, v, a):
+            del model, data, q, v, a
+            return [1.0] * 6
+
+    monkeypatch.setitem(sys.modules, "pinocchio", FakePinocchio)
+
+    teleop = PiperXLeader(
+        PiperXLeaderConfig(
+            port="can1",
+            manual_control=True,
+            gravity_comp_control_hz=200.0,
+            gravity_comp_ramp_s=1.0,
+        )
+    )
+    teleop.calibration = make_identity_calibration()
+
+    teleop.connect(calibrate=False)
+    try:
+        assert wait_until(lambda: len(teleop.arm.joint_mit_calls) >= 6)
+        first_cycle_torques = [call[5] for call in teleop.arm.joint_mit_calls[:6]]
+        assert max(first_cycle_torques) < 0.1
+    finally:
+        teleop.disconnect()
+
+
+def test_piper_leader_teaching_manual_control_switches_master_slave_role(monkeypatch):
+    patch_fake_sdk(monkeypatch)
+
+    teleop = PiperLeader(
+        PiperLeaderConfig(
+            port="can1",
+            manual_control=False,
+            manual_control_mode="teaching",
+            require_calibration=False,
+        )
+    )
+
+    teleop.connect(calibrate=False)
+    try:
+        teleop.set_manual_control(True)
+        action = teleop.get_action()
+        teleop.set_manual_control(False)
+
+        assert (0xFA, 0x00, 0x00, 0x00) in teleop.arm.role_commands
+        assert teleop.arm.role_commands[-1] == (0xFC, 0x00, 0x00, 0x00)
+        assert len(teleop.arm.joint_mit_calls) == 0
+        assert action["joint_1.pos"] == 10.0
+        assert action["joint_2.pos"] == 20.0
+    finally:
+        teleop.disconnect()
+
+
+def test_piper_leader_linked_teaching_manual_control_keeps_follower_role(monkeypatch):
+    patch_fake_sdk(monkeypatch)
+
+    teleop = PiperLeader(
+        PiperLeaderConfig(
+            port="can1",
+            manual_control=False,
+            manual_control_mode="linked_teaching",
+            require_calibration=False,
+        )
+    )
+
+    teleop.connect(calibrate=False)
+    try:
+        teleop.set_manual_control(True)
+        action = teleop.get_action()
+        teleop.set_manual_control(False)
+
+        assert (0xFA, 0x00, 0x00, 0x00) not in teleop.arm.role_commands
+        assert (0xFC, 0x00, 0x00, 0x00) in teleop.arm.role_commands
+        assert teleop.arm.role_commands[-1] == (0xFC, 0x00, 0x00, 0x00)
+        assert len(teleop.arm.joint_mit_calls) == 0
+        assert action["joint_1.pos"] == 11.0
+        assert action["joint_2.pos"] == 21.0
+    finally:
+        teleop.disconnect()
+
+
+def test_piper_leader_send_feedback_refreshes_teaching_output_role(monkeypatch):
+    patch_fake_sdk(monkeypatch)
+
+    teleop = PiperLeader(
+        PiperLeaderConfig(
+            port="can1",
+            manual_control=False,
+            manual_control_mode="teaching",
+            require_calibration=False,
+            mode_refresh_interval_s=0.01,
+        )
+    )
+
+    teleop.connect(calibrate=False)
+    try:
+        initial_role_count = len(teleop.arm.role_commands)
+        teleop._last_role_refresh_t = time.monotonic() - 1.0
+
+        teleop.send_feedback({key: float(idx + 1) for idx, key in enumerate(PIPER_ACTION_KEYS)})
+
+        assert len(teleop.arm.role_commands) == initial_role_count + 1
+        assert teleop.arm.role_commands[-1] == (0xFC, 0x00, 0x00, 0x00)
     finally:
         teleop.disconnect()
 

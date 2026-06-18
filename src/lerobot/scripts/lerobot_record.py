@@ -213,8 +213,13 @@ class RecordConfig:
     policy_sync_to_teleop: bool = False
     # Use parallel dispatch to reduce action broadcast latency when syncing policy to teleop.
     policy_sync_parallel: bool = True
+    # HIL-only duration for automatically returning robot/teleop arms to the saved reset pose.
+    failure_reset_duration_s: float = 10.0
     # Enable S0/S1/S2 intervention state machine when policy + teleop are both available.
     intervention_state_machine_enabled: bool = True
+    # During policy HIL takeover, switch the teleop arm into its configured manual-control mode.
+    # For PiPER-X HIL this should be gravity_comp, not teaching/0xFA.
+    intervention_manual_control: bool = True
     # Keyboard key used to toggle entering/leaving intervention.
     intervention_toggle_key: str = "i"
     # Whether to capture episode-level success/failure labels from keyboard.
@@ -239,6 +244,10 @@ class RecordConfig:
     communication_retry_timeout_s: float = 2.0
     # Sleep interval between communication retries (seconds).
     communication_retry_interval_s: float = 0.1
+    # When a policy is provided, LeRobot normally requires the dataset name to start with
+    # 'eval_'. For human-in-the-loop collection the policy rollout IS next-round training
+    # data (not an eval), so set True to allow non-'eval_' dataset names with a policy.
+    allow_policy_without_eval_prefix: bool = False
 
     def __post_init__(self):
         # HACK: We parse again the cli args here to get the pretrained path if there was one.
@@ -368,6 +377,18 @@ def record(cfg: RecordConfig) -> LeRobotDataset:
     listener = None
     policy_sync_executor = None
 
+    def clear_episode_key_events() -> None:
+        if events is None:
+            return
+        events["exit_early"] = False
+        events["toggle_intervention"] = False
+        events["episode_outcome"] = None
+
+    def current_episode_buffer_size() -> int:
+        if dataset is None or dataset.episode_buffer is None:
+            return 0
+        return int(dataset.episode_buffer.get("size", 0))
+
     try:
         if cfg.resume:
             dataset = LeRobotDataset(
@@ -385,7 +406,8 @@ def record(cfg: RecordConfig) -> LeRobotDataset:
             sanity_check_dataset_robot_compatibility(dataset, robot, cfg.dataset.fps, dataset_features)
         else:
             # Create empty dataset or load existing saved episodes
-            sanity_check_dataset_name(cfg.dataset.repo_id, cfg.policy)
+            if not cfg.allow_policy_without_eval_prefix:
+                sanity_check_dataset_name(cfg.dataset.repo_id, cfg.policy)
             dataset = LeRobotDataset.create(
                 cfg.dataset.repo_id,
                 cfg.dataset.fps,
@@ -399,8 +421,16 @@ def record(cfg: RecordConfig) -> LeRobotDataset:
                 vcodec=cfg.dataset.vcodec,
             )
 
-        # Load pretrained policy
-        policy = None if cfg.policy is None else make_policy(cfg.policy, ds_meta=dataset.meta)
+        # Load pretrained policy. Pass rename_map so make_policy skips the strict
+        # visual-feature check when the policy expects different camera keys than the
+        # robot provides (e.g. smolvla camera1/2/3 vs robot top/left_wrist); the actual
+        # remap to policy keys is done by rename_observations_processor below. Mirrors
+        # lerobot_train.make_policy(rename_map=...).
+        policy = (
+            None
+            if cfg.policy is None
+            else make_policy(cfg.policy, ds_meta=dataset.meta, rename_map=cfg.dataset.rename_map)
+        )
         preprocessor = None
         postprocessor = None
         if cfg.acp_inference.enable and cfg.policy is None:
@@ -452,7 +482,7 @@ def record(cfg: RecordConfig) -> LeRobotDataset:
         with VideoEncodingManager(dataset):
             recorded_episodes = 0
             while recorded_episodes < cfg.dataset.num_episodes and not events["stop_recording"]:
-                events["episode_outcome"] = None
+                clear_episode_key_events()
                 log_say(f"Recording episode {dataset.num_episodes}", cfg.play_sounds)
                 record_loop(
                     robot=robot,
@@ -472,12 +502,23 @@ def record(cfg: RecordConfig) -> LeRobotDataset:
                     display_compressed_images=display_compressed_images,
                     policy_sync_executor=policy_sync_executor,
                     intervention_state_machine_enabled=cfg.intervention_state_machine_enabled,
+                    intervention_manual_control=cfg.intervention_manual_control,
                     collector_policy_id_policy=collector_policy_id_policy,
                     collector_policy_id_human=collector_policy_id_human,
                     acp_inference=cfg.acp_inference,
                     communication_retry_timeout_s=cfg.communication_retry_timeout_s,
                     communication_retry_interval_s=cfg.communication_retry_interval_s,
                 )
+
+                if current_episode_buffer_size() == 0:
+                    logging.warning(
+                        "Episode %s recorded no frames; discarding empty episode.",
+                        dataset.num_episodes,
+                    )
+                    dataset.clear_episode_buffer()
+                    events["rerecord_episode"] = False
+                    clear_episode_key_events()
+                    continue
 
                 episode_success = None
                 if cfg.enable_episode_outcome_labeling:
@@ -521,6 +562,7 @@ def record(cfg: RecordConfig) -> LeRobotDataset:
                         display_data=cfg.display_data,
                         policy_sync_executor=policy_sync_executor,
                         intervention_state_machine_enabled=cfg.intervention_state_machine_enabled,
+                        intervention_manual_control=cfg.intervention_manual_control,
                         collector_policy_id_policy=collector_policy_id_policy,
                         collector_policy_id_human=collector_policy_id_human,
                         acp_inference=cfg.acp_inference,

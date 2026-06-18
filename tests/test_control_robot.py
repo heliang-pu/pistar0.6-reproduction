@@ -141,6 +141,44 @@ def test_record_adds_episode_success_and_collector_policy_id(tmp_path):
     assert reloaded.meta.episodes[0]["episode_success"] == "failure"
 
 
+def test_record_skips_empty_episode_when_stop_happens_before_any_frame(tmp_path):
+    robot_cfg = MockRobotConfig()
+    teleop_cfg = MockTeleopConfig()
+    dataset_cfg = DatasetRecordConfig(
+        repo_id=DUMMY_REPO_ID,
+        single_task="Dummy task",
+        root=tmp_path / "record_empty_stop",
+        num_episodes=1,
+        episode_time_s=0.1,
+        reset_time_s=0,
+        push_to_hub=False,
+    )
+    cfg = RecordConfig(
+        robot=robot_cfg,
+        dataset=dataset_cfg,
+        teleop=teleop_cfg,
+        play_sounds=False,
+    )
+    events = {
+        "exit_early": False,
+        "rerecord_episode": False,
+        "stop_recording": False,
+        "toggle_intervention": False,
+        "episode_outcome": None,
+    }
+
+    def stop_without_frames(**kwargs):
+        kwargs["events"]["stop_recording"] = True
+
+    with (
+        patch("lerobot.scripts.lerobot_record.init_keyboard_listener", return_value=(None, events)),
+        patch("lerobot.scripts.lerobot_record.record_loop", side_effect=stop_without_frames),
+    ):
+        dataset = record(cfg)
+
+    assert dataset.meta.total_episodes == 0
+
+
 def test_human_inloop_record_works_without_policy_and_saves_annotations(tmp_path):
     robot_cfg = MockRobotConfig()
     teleop_cfg = MockTeleopConfig()
@@ -327,6 +365,221 @@ def test_record_loop_respects_configured_manual_control_false_during_teleop_only
     assert teleop.manual_control_calls == [False]
 
 
+def test_record_loop_enables_manual_control_during_policy_intervention_even_if_start_mode_is_output():
+    class MockTeleopWithManualControl(MockTeleop):
+        def __init__(self, config):
+            super().__init__(config)
+            self.manual_control_calls = []
+
+        def set_manual_control(self, enabled: bool) -> None:
+            self.manual_control_calls.append(enabled)
+
+    robot = MockRobot(MockRobotConfig())
+    teleop_config = MockTeleopConfig()
+    teleop_config.manual_control = False
+    teleop = MockTeleopWithManualControl(teleop_config)
+    dataset = MagicMock()
+    motor_names = [f"motor_{idx}.pos" for idx in range(1, 4)]
+    dataset.fps = 30
+    dataset.features = {
+        "observation.state": {"dtype": "float32", "shape": (3,), "names": motor_names},
+        "action": {"dtype": "float32", "shape": (3,), "names": motor_names},
+    }
+    robot.connect()
+    teleop.connect()
+    try:
+        record_loop(
+            robot=robot,
+            events={
+                "exit_early": False,
+                "rerecord_episode": False,
+                "stop_recording": False,
+                "toggle_intervention": True,
+                "episode_outcome": None,
+            },
+            fps=30,
+            teleop_action_processor=lambda x: x[0],
+            robot_action_processor=lambda x: x[0],
+            robot_observation_processor=lambda x: x,
+                dataset=dataset,
+                teleop=teleop,
+                policy=object(),
+                control_time_s=0.01,
+                intervention_manual_control=True,
+            )
+    finally:
+        if teleop.is_connected:
+            teleop.disconnect()
+        if robot.is_connected:
+            robot.disconnect()
+
+    assert teleop.manual_control_calls == [False, True]
+
+
+def test_record_loop_enables_manual_control_during_policy_intervention_by_default():
+    class MockTeleopWithManualControl(MockTeleop):
+        def __init__(self, config):
+            super().__init__(config)
+            self.manual_control_calls = []
+
+        def set_manual_control(self, enabled: bool) -> None:
+            self.manual_control_calls.append(enabled)
+
+    robot = MockRobot(MockRobotConfig())
+    teleop_config = MockTeleopConfig()
+    teleop_config.manual_control = False
+    teleop = MockTeleopWithManualControl(teleop_config)
+    dataset = MagicMock()
+    motor_names = [f"motor_{idx}.pos" for idx in range(1, 4)]
+    dataset.fps = 30
+    dataset.features = {
+        "observation.state": {"dtype": "float32", "shape": (3,), "names": motor_names},
+        "action": {"dtype": "float32", "shape": (3,), "names": motor_names},
+    }
+    robot.connect()
+    teleop.connect()
+    try:
+        record_loop(
+            robot=robot,
+            events={
+                "exit_early": False,
+                "rerecord_episode": False,
+                "stop_recording": False,
+                "toggle_intervention": True,
+                "episode_outcome": None,
+            },
+            fps=30,
+            teleop_action_processor=lambda x: x[0],
+            robot_action_processor=lambda x: x[0],
+            robot_observation_processor=lambda x: x,
+            dataset=dataset,
+            teleop=teleop,
+            policy=object(),
+            control_time_s=0.01,
+        )
+    finally:
+        if teleop.is_connected:
+            teleop.disconnect()
+        if robot.is_connected:
+            robot.disconnect()
+
+    assert teleop.manual_control_calls == [False, True]
+
+
+def test_record_loop_does_not_read_teleop_input_during_policy_sync_phase():
+    class BlockingTeleop(MockTeleop):
+        def get_action(self):
+            raise AssertionError("policy phase should not wait for teleop input")
+
+    robot = MockRobot(MockRobotConfig(n_motors=3, random_values=False, static_values=[0.0, 0.0, 0.0]))
+    teleop_config = MockTeleopConfig(random_values=False, static_values=[1.0, 2.0, 3.0])
+    teleop = BlockingTeleop(teleop_config)
+    dataset = MagicMock()
+    motor_names = [f"motor_{idx}.pos" for idx in range(1, 4)]
+    dataset.fps = 30
+    dataset.features = {
+        "observation.state": {"dtype": "float32", "shape": (3,), "names": motor_names},
+        "action": {"dtype": "float32", "shape": (3,), "names": motor_names},
+    }
+    policy = MagicMock()
+    policy.config.device = "cpu"
+    policy.config.use_amp = False
+    policy_sync_executor = MagicMock()
+    robot.connect()
+    teleop.connect()
+
+    try:
+        with patch(
+            "lerobot.scripts.recording_loop._predict_policy_action_with_acp_inference",
+            return_value=torch.tensor([[1.0, 2.0, 3.0]]),
+        ):
+            record_loop(
+                robot=robot,
+                events={
+                    "exit_early": False,
+                    "rerecord_episode": False,
+                    "stop_recording": False,
+                    "toggle_intervention": False,
+                    "episode_outcome": None,
+                },
+                fps=30,
+                teleop_action_processor=lambda x: x[0],
+                robot_action_processor=lambda x: x[0],
+                robot_observation_processor=lambda x: x,
+                dataset=dataset,
+                teleop=teleop,
+                policy=policy,
+                preprocessor=MagicMock(),
+                postprocessor=MagicMock(),
+                control_time_s=0.01,
+                policy_sync_executor=policy_sync_executor,
+            )
+    finally:
+        if teleop.is_connected:
+            teleop.disconnect()
+        if robot.is_connected:
+            robot.disconnect()
+
+    policy_sync_executor.send_action.assert_called()
+
+
+def test_record_loop_does_not_block_waiting_for_first_piper_leader_frame_during_intervention():
+    class FirstFrameMissingTeleop(MockTeleop):
+        def __init__(self, config):
+            super().__init__(config)
+            self.config.allow_missing_ctrl_mode_on_connect = True
+            self._last_raw_action = None
+
+        def _read_live_raw_action(self):
+            return None
+
+        def get_action(self):
+            raise AssertionError("intervention should poll live action without blocking for first frame")
+
+        def set_manual_control(self, enabled: bool) -> None:
+            self.manual_control_enabled = enabled
+
+    robot = MockRobot(MockRobotConfig(n_motors=3, random_values=False, static_values=[0.0, 0.0, 0.0]))
+    teleop = FirstFrameMissingTeleop(MockTeleopConfig(random_values=False, static_values=[1.0, 2.0, 3.0]))
+    dataset = MagicMock()
+    motor_names = [f"motor_{idx}.pos" for idx in range(1, 4)]
+    dataset.fps = 30
+    dataset.features = {
+        "observation.state": {"dtype": "float32", "shape": (3,), "names": motor_names},
+        "action": {"dtype": "float32", "shape": (3,), "names": motor_names},
+    }
+    robot.connect()
+    teleop.connect()
+    robot.send_action = MagicMock(wraps=robot.send_action)
+
+    try:
+        record_loop(
+            robot=robot,
+            events={
+                "exit_early": False,
+                "rerecord_episode": False,
+                "stop_recording": False,
+                "toggle_intervention": True,
+                "episode_outcome": None,
+            },
+            fps=30,
+            teleop_action_processor=lambda x: x[0],
+            robot_action_processor=lambda x: x[0],
+            robot_observation_processor=lambda x: x,
+            dataset=dataset,
+            teleop=teleop,
+            policy=object(),
+            control_time_s=0.01,
+        )
+    finally:
+        if teleop.is_connected:
+            teleop.disconnect()
+        if robot.is_connected:
+            robot.disconnect()
+
+    robot.send_action.assert_not_called()
+
+
 def test_save_and_load_failure_reset_pose(tmp_path):
     robot = MockRobot(MockRobotConfig(n_motors=2, random_values=False, static_values=[12.5, -3.0]))
     robot.connect()
@@ -395,6 +648,39 @@ def test_human_inloop_failure_reset_controller_reuses_existing_pose(tmp_path):
     mock_save.assert_not_called()
 
 
+def test_human_inloop_failure_reset_controller_moves_to_existing_pose_on_connect(tmp_path):
+    robot_cfg = MockRobotConfig()
+    teleop_cfg = MockTeleopConfig()
+    dataset_cfg = DatasetRecordConfig(
+        repo_id=DUMMY_REPO_ID,
+        single_task="Dummy task",
+        root=tmp_path / "hil_with_policy_existing_start_reset",
+        num_episodes=1,
+        episode_time_s=0.1,
+        reset_time_s=0,
+        push_to_hub=False,
+    )
+    cfg = RecordConfig(
+        robot=robot_cfg,
+        dataset=dataset_cfg,
+        teleop=teleop_cfg,
+        policy_sync_to_teleop=True,
+        play_sounds=False,
+    )
+    controller = _HumanInloopFailureResetController(cfg)
+    controller.pose_path = tmp_path / "existing_failure_reset_pose.json"
+    with open(controller.pose_path, "w") as f:
+        json.dump({"joint_pos": {"motor_1.pos": 1.0, "motor_2.pos": -2.0}}, f)
+
+    with patch("lerobot.scripts.lerobot_human_inloop_record._slow_reset_all_arms_to_pose") as mock_reset:
+        controller.on_record_connected(robot=MagicMock(), teleop=MagicMock())
+
+    mock_reset.assert_called_once()
+    assert mock_reset.call_args.kwargs["target_pose"] == {"motor_1.pos": 1.0, "motor_2.pos": -2.0}
+    assert mock_reset.call_args.kwargs["duration_s"] == 10.0
+    assert mock_reset.call_args.kwargs["sync_teleop"] is True
+
+
 def test_human_inloop_failure_reset_controller_resets_on_success(tmp_path):
     robot_cfg = MockRobotConfig()
     teleop_cfg = MockTeleopConfig()
@@ -411,6 +697,7 @@ def test_human_inloop_failure_reset_controller_resets_on_success(tmp_path):
         robot=robot_cfg,
         dataset=dataset_cfg,
         teleop=teleop_cfg,
+        failure_reset_duration_s=12.0,
         play_sounds=False,
     )
     controller = _HumanInloopFailureResetController(cfg)
@@ -421,6 +708,35 @@ def test_human_inloop_failure_reset_controller_resets_on_success(tmp_path):
 
     mock_reset.assert_called_once()
     assert mock_reset.call_args.kwargs["target_pose"] == {"motor_1.pos": 1.0, "motor_2.pos": -2.0}
+    assert mock_reset.call_args.kwargs["duration_s"] == 12.0
+
+
+def test_human_inloop_record_enables_policy_sync_to_teleop_for_policy_rollout(tmp_path):
+    robot_cfg = MockRobotConfig()
+    teleop_cfg = MockTeleopConfig()
+    dataset_cfg = DatasetRecordConfig(
+        repo_id=DUMMY_REPO_ID,
+        single_task="Dummy task",
+        root=tmp_path / "hil_policy_teleop_sync",
+        num_episodes=1,
+        episode_time_s=0.1,
+        reset_time_s=0,
+        push_to_hub=False,
+    )
+    cfg = RecordConfig(
+        robot=robot_cfg,
+        dataset=dataset_cfg,
+        teleop=teleop_cfg,
+        policy=MagicMock(),
+        collector_policy_id_policy="mock_policy",
+        play_sounds=False,
+    )
+
+    with patch("lerobot.scripts.lerobot_human_inloop_record.record", return_value=MagicMock()):
+        human_inloop_record(cfg)
+
+    assert cfg.policy_sync_to_teleop is True
+    assert cfg.intervention_state_machine_enabled is True
 
 
 def test_slow_reset_all_arms_to_pose_uses_interpolation():
@@ -436,6 +752,7 @@ def test_slow_reset_all_arms_to_pose_uses_interpolation():
             teleop=teleop,
             target_pose=target_pose,
             duration_s=0.2,
+            sync_teleop=True,
         )
     finally:
         if robot.is_connected:
@@ -445,6 +762,57 @@ def test_slow_reset_all_arms_to_pose_uses_interpolation():
     assert final_action == {"motor_1.pos": 11.0, "motor_2.pos": -22.0}
     assert robot.send_action.call_count > 1
     teleop.set_manual_control.assert_called_once_with(False)
+    teleop.send_feedback.assert_called()
+
+
+def test_slow_reset_all_arms_to_pose_interpolates_teleop_from_its_current_pose():
+    robot = MockRobot(MockRobotConfig(n_motors=2, random_values=False, static_values=[0.0, 0.0]))
+    teleop = MagicMock()
+    teleop.get_action.return_value = {"motor_1.pos": 100.0, "motor_2.pos": -100.0}
+    robot.connect()
+    robot.send_action = MagicMock(wraps=robot.send_action)
+
+    try:
+        _slow_reset_all_arms_to_pose(
+            robot=robot,
+            teleop=teleop,
+            target_pose={"motor_1.pos": 10.0, "motor_2.pos": -20.0},
+            duration_s=0.1,
+            sync_teleop=True,
+        )
+    finally:
+        if robot.is_connected:
+            robot.disconnect()
+
+    first_robot_action = robot.send_action.call_args_list[0].args[0]
+    first_teleop_action = teleop.send_feedback.call_args_list[0].args[0]
+    final_teleop_action = teleop.send_feedback.call_args_list[-1].args[0]
+    assert first_robot_action == {"motor_1.pos": 5.0, "motor_2.pos": -10.0}
+    assert first_teleop_action == {"motor_1.pos": 55.0, "motor_2.pos": -60.0}
+    assert final_teleop_action == {"motor_1.pos": 10.0, "motor_2.pos": -20.0}
+
+
+def test_slow_reset_all_arms_to_pose_does_not_wait_for_missing_first_piper_leader_action():
+    robot = MockRobot(MockRobotConfig(n_motors=2, random_values=False, static_values=[0.0, 0.0]))
+    teleop = MagicMock()
+    teleop.config.allow_missing_ctrl_mode_on_connect = True
+    teleop._last_raw_action = None
+    teleop.get_action.side_effect = AssertionError("get_action would block waiting for first leader frame")
+    robot.connect()
+
+    try:
+        _slow_reset_all_arms_to_pose(
+            robot=robot,
+            teleop=teleop,
+            target_pose={"motor_1.pos": 10.0, "motor_2.pos": -20.0},
+            duration_s=0.1,
+            sync_teleop=True,
+        )
+    finally:
+        if robot.is_connected:
+            robot.disconnect()
+
+    teleop.get_action.assert_not_called()
     teleop.send_feedback.assert_called()
 
 

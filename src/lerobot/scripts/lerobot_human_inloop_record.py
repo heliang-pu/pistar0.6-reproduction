@@ -15,10 +15,10 @@
 # limitations under the License.
 
 """
-Records with policy execution and teleop-device action mirroring enabled.
+Records with policy execution and optional teleop-device action mirroring.
 
 Phase A/B goals:
-- Same policy action is executed on the follower robot and mirrored to the teleop arm.
+- Policy action is executed on the follower robot and can be mirrored to the teleop arm.
 - Keyboard-toggled intervention lets teleop temporarily take over execution.
 """
 
@@ -83,6 +83,7 @@ def _slow_reset_all_arms_to_pose(
     teleop: Any,
     target_pose: dict[str, float],
     duration_s: float = 3.0,
+    sync_teleop: bool = True,
 ) -> None:
     joint_keys = [key for key in robot.action_features if key.endswith(".pos") and key in target_pose]
     if not joint_keys:
@@ -93,8 +94,29 @@ def _slow_reset_all_arms_to_pose(
     start_pose = {key: current_pose.get(key, float(target_pose[key])) for key in joint_keys}
     goal_pose = {key: float(target_pose[key]) for key in joint_keys}
 
-    if teleop is not None and not isinstance(teleop, list) and hasattr(teleop, "set_manual_control"):
+    sync_single_teleop = sync_teleop and teleop is not None and not isinstance(teleop, list)
+    teleop_start_pose: dict[str, float] = {}
+    if sync_single_teleop and hasattr(teleop, "set_manual_control"):
         teleop.set_manual_control(False)
+
+    teleop_config = getattr(teleop, "config", None) if sync_single_teleop else None
+    skip_teleop_pose_read = (
+        getattr(teleop_config, "allow_missing_ctrl_mode_on_connect", False) is True
+        and getattr(teleop, "_last_raw_action", None) is None
+    )
+    if sync_single_teleop and skip_teleop_pose_read:
+        logging.info(
+            "Skipping teleop pose read before reset because leader has not published a live action yet."
+        )
+    elif sync_single_teleop and hasattr(teleop, "get_action"):
+        try:
+            teleop_action = teleop.get_action()
+            if isinstance(teleop_action, dict):
+                teleop_start_pose = {
+                    key: float(teleop_action[key]) for key in joint_keys if key in teleop_action
+                }
+        except Exception:
+            logging.exception("Could not read teleop pose before reset; falling back to robot reset path.")
 
     step_dt_s = 0.05
     steps = max(int(duration_s / step_dt_s), 1)
@@ -102,21 +124,39 @@ def _slow_reset_all_arms_to_pose(
         alpha = idx / steps
         action = {key: start_pose[key] + (goal_pose[key] - start_pose[key]) * alpha for key in joint_keys}
         robot.send_action(action)
-        if teleop is not None and not isinstance(teleop, list):
-            teleop.send_feedback(action)
+        if sync_single_teleop:
+            teleop_action = {
+                key: teleop_start_pose.get(key, start_pose[key])
+                + (goal_pose[key] - teleop_start_pose.get(key, start_pose[key])) * alpha
+                for key in joint_keys
+            }
+            teleop.send_feedback(teleop_action)
         time.sleep(step_dt_s)
 
-    logging.info("Episode ended. Arms returned to the stored reset pose in %.1fs.", duration_s)
+    logging.info(
+        "Episode ended. Robot returned to the stored reset pose in %.1fs (sync_teleop=%s).",
+        duration_s,
+        sync_teleop,
+    )
 
 
 class _HumanInloopFailureResetController:
     def __init__(self, cfg: RecordConfig):
         self.pose_path = _default_failure_reset_pose_path(cfg)
         self.failure_reset_pose: dict[str, float] | None = None
+        self.sync_teleop = bool(cfg.policy_sync_to_teleop)
+        self.reset_duration_s = max(float(cfg.failure_reset_duration_s), 0.05)
 
     def on_record_connected(self, robot: Any, teleop: Any) -> None:
         if self.pose_path.is_file():
             self.failure_reset_pose = _load_failure_reset_pose(self.pose_path)
+            _slow_reset_all_arms_to_pose(
+                robot=robot,
+                teleop=teleop,
+                target_pose=self.failure_reset_pose,
+                duration_s=self.reset_duration_s,
+                sync_teleop=self.sync_teleop,
+            )
             return
 
         input(
@@ -128,7 +168,13 @@ class _HumanInloopFailureResetController:
 
     def on_episode_outcome(self, robot: Any, teleop: Any, episode_success: str | None) -> None:
         if episode_success in {EPISODE_FAILURE, EPISODE_SUCCESS} and self.failure_reset_pose is not None:
-            _slow_reset_all_arms_to_pose(robot=robot, teleop=teleop, target_pose=self.failure_reset_pose)
+            _slow_reset_all_arms_to_pose(
+                robot=robot,
+                teleop=teleop,
+                target_pose=self.failure_reset_pose,
+                duration_s=self.reset_duration_s,
+                sync_teleop=self.sync_teleop,
+            )
 
 
 @parser.wrap()
@@ -141,6 +187,9 @@ def human_inloop_record(cfg: RecordConfig):
     cfg.enable_episode_outcome_labeling = True
     cfg.default_episode_success = "failure"
     cfg.enable_collector_policy_id = True
+    # HIL policy rollouts are next-round training data, not eval, so the dataset name need
+    # not start with 'eval_'. Skip the upstream policy⇔'eval_' naming check.
+    cfg.allow_policy_without_eval_prefix = True
     if cfg.collector_policy_id_policy is None:
         cfg.collector_policy_id_policy = infer_collector_policy_version(cfg.policy)
     if cfg.policy is not None:

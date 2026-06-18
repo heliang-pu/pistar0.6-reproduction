@@ -77,6 +77,7 @@ class PiperLeader(Teleoperator):
         self._is_connected = False
         self._manual_control_enabled: bool | None = None
         self._last_mode_refresh_t = 0.0
+        self._last_role_refresh_t = 0.0
         self._gravity_comp_loop: PiperGravityCompensationLoop | None = None
         self._last_feedback_joint_timestamp = 0.0
         self._last_feedback_gripper_timestamp = 0.0
@@ -123,6 +124,7 @@ class PiperLeader(Teleoperator):
         self._is_connected = True
         # Recompute control mode on every fresh connection.
         self._manual_control_enabled = None
+        self._last_role_refresh_t = 0.0
         self._last_feedback_joint_timestamp = 0.0
         self._last_feedback_gripper_timestamp = 0.0
         self._last_raw_action = None
@@ -143,7 +145,7 @@ class PiperLeader(Teleoperator):
         logger.info("%s connected.", self)
 
     def _use_uncalibrated_passthrough(self) -> bool:
-        return not self.is_calibrated and not self.config.require_calibration
+        return not self.config.require_calibration
 
     @property
     def is_calibrated(self) -> bool:
@@ -194,6 +196,13 @@ class PiperLeader(Teleoperator):
         self.arm.MotionCtrl_2(0x01, 0x01, self.config.command_speed_ratio, mit_mode)
         self._last_mode_refresh_t = time.monotonic()
 
+    def _send_teaching_role(self) -> None:
+        self.arm.MasterSlaveConfig(0xFA, 0x00, 0x00, 0x00)
+
+    def _send_motion_output_role(self) -> None:
+        self.arm.MasterSlaveConfig(0xFC, 0x00, 0x00, 0x00)
+        self._last_role_refresh_t = time.monotonic()
+
     def _refresh_command_mode_if_needed(self) -> None:
         interval_s = self.config.mode_refresh_interval_s
         if interval_s <= 0:
@@ -201,6 +210,16 @@ class PiperLeader(Teleoperator):
         now = time.monotonic()
         if now - self._last_mode_refresh_t >= interval_s:
             self._send_command_mode()
+
+    def _refresh_motion_output_role_if_needed(self) -> None:
+        if self.config.manual_control_mode not in {"linked_teaching", "teaching"}:
+            return
+        interval_s = self.config.mode_refresh_interval_s
+        if interval_s <= 0:
+            return
+        now = time.monotonic()
+        if now - self._last_role_refresh_t >= interval_s:
+            self._send_motion_output_role()
 
     def _wait_enable(self, timeout_s: float) -> bool:
         return wait_enable_piper(self.arm, timeout_s)
@@ -228,6 +247,17 @@ class PiperLeader(Teleoperator):
         if not self._is_connected:
             return
         if enabled and self._manual_control_enabled is not True:
+            if self.config.manual_control_mode == "teaching":
+                self._stop_gravity_comp_loop_if_needed()
+                self._send_teaching_role()
+                self._manual_control_enabled = True
+                return
+            if self.config.manual_control_mode == "linked_teaching":
+                self._stop_gravity_comp_loop_if_needed()
+                self._send_motion_output_role()
+                self._manual_control_enabled = True
+                return
+
             if not self._wait_enable(self.config.enable_timeout_s):
                 logger.warning(
                     "Piper leader did not report enabled state before entering gravity compensation."
@@ -239,6 +269,8 @@ class PiperLeader(Teleoperator):
             return
         if not enabled and self._manual_control_enabled is not False:
             self._stop_gravity_comp_loop_if_needed()
+            if self.config.manual_control_mode in {"linked_teaching", "teaching"}:
+                self._send_motion_output_role()
             self._send_command_mode()
             if not self._wait_enable(self.config.enable_timeout_s):
                 logger.warning("Piper leader did not report enabled state before timeout.")
@@ -265,6 +297,7 @@ class PiperLeader(Teleoperator):
                 mit_kp=self.config.gravity_comp_mit_kp,
                 mit_kd=self.config.gravity_comp_mit_kd,
                 base_rpy_deg=self.config.gravity_comp_base_rpy_deg,
+                ramp_s=self.config.gravity_comp_ramp_s,
                 mode_refresh_interval_s=self.config.mode_refresh_interval_s,
                 move_speed_ratio=self.config.command_speed_ratio,
             )
@@ -340,11 +373,13 @@ class PiperLeader(Teleoperator):
         used_feedback_for_joints = False
         action: dict[str, float] | None = None
 
-        # In manual-control teleop, the operator physically backdrives the leader arm while a
-        # background gravity-compensation thread emits MIT commands. In that mode, `GetArmJointCtrl`
-        # reflects transmitted control targets rather than the operator's live pose, which can lag
-        # or jump under dual-arm load. Prefer direct joint feedback so teleop follows the real arm.
-        prefer_feedback = self._manual_control_enabled is True
+        # In hardware/manual-control modes, the operator physically backdrives the leader arm.
+        # `GetArmJointCtrl` can reflect transmitted targets rather than the live pose, so prefer
+        # direct joint feedback for both local MIT gravity compensation and linked teaching.
+        prefer_feedback = (
+            self._manual_control_enabled is True
+            and self.config.manual_control_mode in {"gravity_comp", "linked_teaching"}
+        )
         if prefer_feedback:
             self._wait_for_fresh_feedback_if_needed()
             action = self._read_joint_from_feedback()
@@ -479,6 +514,7 @@ class PiperLeader(Teleoperator):
             )
 
         self.set_manual_control(False)
+        self._refresh_motion_output_role_if_needed()
         self._refresh_command_mode_if_needed()
 
         joint_keys = PIPER_JOINT_ACTION_KEYS

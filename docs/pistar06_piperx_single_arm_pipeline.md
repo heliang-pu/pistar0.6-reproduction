@@ -77,14 +77,14 @@ lerobot-teleoperate \
   --teleop.port=can_leader \
   --teleop.id=my_piperx_leader \
   --teleop.require_calibration=false \
-  --teleop.manual_control=true \
+  --teleop.manual_control=false \
   --teleop.allow_missing_ctrl_mode_on_connect=true \
   --teleop.first_action_timeout_s=60
 ```
 
 - `--robot.speed_ratio` 取值 0–100，先用 **20** 保命，确认无误再调高。
-- 若主臂下垂/扛不住自重，加重力补偿微调（每次小步抬高 tx_ratio：1.0 → 1.15 → 1.3）：
-  `--teleop.gravity_comp_tx_ratio="[1.15,1.15,1.15,1.15,1.15,1.15]"`（必须 6 个值）、`--teleop.gravity_comp_torque_limit=12`。
+- policy rollout/主从 1:1 同步时启动保持 `manual_control=false`，并保持 `command_high_follow=true`。HIL 默认走松灵推荐的 `linked_teaching`：后臂保持 0xFC 从臂身份，策略阶段物理示教灯必须灭；按 `i` 接管后再按后臂物理示教按钮，软件读取 `GetArmJointMsgs()` 转发给前臂。
+- `linked_teaching` 不发本地 MIT 重力补偿力矩，也不实时切到 0xFA teaching/master；若改用 `gravity_comp` 才需要调 `HIL_GRAV_*`。
 - 若报 "did not report enabled state"：主臂没上电/没进 0xFC 从动模式，或只在移动时发帧 → 保留 `--teleop.allow_missing_ctrl_mode_on_connect=true`，并在超时窗口内推动主臂，必要时 `--teleop.enable_timeout_s=10`。
 - 退出：`Ctrl-C`。
 
@@ -568,14 +568,148 @@ lerobot-human-inloop-record \
   --robot.cameras='{ top: {type: intelrealsense, serial_number_or_name: "420222072816", width: 640, height: 480, fps: 30, warmup_s: 2}, left_wrist: {type: intelrealsense, serial_number_or_name: "347522071712", width: 640, height: 480, fps: 30, warmup_s: 2}}' \
   --teleop.type=piperx_leader --teleop.port=can_leader --teleop.id=my_piperx_leader \
   --teleop.require_calibration=false --teleop.manual_control=false \
+  --teleop.command_high_follow=true \
+  --teleop.manual_control_mode=linked_teaching \
   --teleop.allow_missing_ctrl_mode_on_connect=true --teleop.first_action_timeout_s=60 \
   --policy.path=/home/phl/workspace/Evo-RL/outputs/train/piperx_acp_round1/checkpoints/last/pretrained_model \
+  --policy.device=cuda \
+  --policy_sync_to_teleop=true \
+  --intervention_manual_control=true \
+  --failure_reset_duration_s=10 \
+  --dataset.rename_map='{"observation.images.top": "observation.images.camera1", "observation.images.left_wrist": "observation.images.camera2"}' \
+  --acp_inference.enable=true \
   --dataset.repo_id=fmc3/pickup_round2 \
   --dataset.single_task="Pull the red phone out from the right side of the tray and insert it into the left side" \
   --dataset.num_episodes=20 --dataset.fps=30 \
   --dataset.root=/home/phl/workspace/dataset/Robot/piperx/pickup_round2 \
   --dataset.push_to_hub=false
 ```
+
+> 现成脚本：`piper_x_runs/07_rollout_round2_hil.sh`（变量在 `env.sh` 的「★第 7 步★」段）。如果目录已有真实 episode，默认会保护退出；续录加 `ROLLOUT_RESUME=true`，此时 `ROLLOUT_NUM_EPISODES` 表示本次追加采集的条数。
+
+现场推荐直接用下面这条启动，显式覆盖旧 shell 里可能残留的模式变量：
+
+```bash
+LEADER_COMMAND_HIGH_FOLLOW=true \
+LEADER_MANUAL_CONTROL_MODE=linked_teaching \
+./piper_x_runs/07_rollout_round2_hil.sh
+```
+
+人在环路现场使用流程：
+
+1. 启动前确认两条臂都上电、CAN 都是 UP、前臂/后臂都在 0xFC follower/motion-output 角色；前臂和后臂的物理示教绿灯都应熄灭。
+2. 脚本启动后先看日志，必须出现 `policy_sync_to_teleop=true`、`command_high_follow=true`、`manual_control_mode=linked_teaching`。
+3. 策略阶段不要按物理示教按钮。此时 policy 动作会同时发给 `can_follower` 前臂和 `can_leader` 后臂，后臂应跟着前臂同步动。
+4. 需要人工接管时，先扶住后臂，按键盘 `i`，再按后臂/can_leader 腕部物理示教按钮让绿灯亮；软件会读取后臂 `GetArmJointMsgs()` 并转发给前臂。
+5. 接管纠错完成后，先让两臂姿态稳定，再关掉后臂物理示教绿灯，最后按键盘 `i` 交还给 policy。
+6. 每集结束用 `s` 标成功并保存，或用 `f` 标失败并保存；脚本会用 `failure_reset_duration_s=10` 慢速回到 reset pose。
+
+常见现场坑：
+
+- 前臂/can_follower 的物理示教按钮不要按。若日志出现 `[can_follower] arm is in master/teaching role`，说明前臂进了 master/teaching 角色；代码已发 0xFC，但通常需要给前臂断电重上电后再跑。
+- 如果策略阶段后臂不跟着动，先确认后臂物理示教绿灯是灭的，再确认启动日志里是 `command_high_follow=true`。
+- 如果 shell 里残留过 `LEADER_MANUAL_CONTROL_MODE=gravity_comp` 或 `LEADER_COMMAND_HIGH_FOLLOW=false`，用上面的推荐启动命令强制覆盖。
+
+挂策略 rollout 比纯人工采集多三个必填项，缺一个就报错：
+
+1. **`--dataset.rename_map`（相机名对齐）**：smolvla 期望 `observation.images.camera1/2/3`，本机机器人是 `top`/`left_wrist`。这里把 `top→camera1`、`left_wrist→camera2`（camera3 留空，2 相机 OK）。它**只改喂给策略的观测键**，round2 仍按 `top`/`left_wrist` 存盘，所以能直接和 round1 合并。
+   - 列名要和你训练策略时用的 `--rename_map` 完全一致。
+   - 代码依赖：record 流程的 `make_policy(..., rename_map=cfg.dataset.rename_map)`（[lerobot_record.py](../src/lerobot/scripts/lerobot_record.py)）。`make_policy` 在 `rename_map` 非空时跳过严格的视觉特征校验（[policies/factory.py](../src/lerobot/policies/factory.py)），否则会拿 `top`/`left_wrist` 去比 `camera1/2/3` 直接 `Feature mismatch`。
+2. **`--acp_inference.enable=true`（正优势条件化）**：推理时给任务追加 `\nAdvantage: positive`（和训练同一个 `build_acp_tagged_task`），让策略按"正优势"的好行为执行。不开则用未打标签的平均行为。可选 `--acp_inference.use_cfg=true --acp_inference.cfg_beta=2.0` 用 classifier-free guidance 放大正条件（多跑一遍前向）。
+3. **`--policy.device=cuda`**：显式指定推理设备。
+
+PiPER/PiPER-X 要求策略阶段主臂和从臂都在 0xFC follower/motion-output 模式。HIL policy rollout 里保持 `--policy_sync_to_teleop=true --teleop.command_high_follow=true`：同一帧策略动作同时发给从臂和主臂，开局到起始位、集间 reset pose 都会让两臂各自从当前姿态平滑回到同一个目标位。`--failure_reset_duration_s=10` 控制这两个回位动作的耗时。`--teleop.manual_control=false` 表示策略阶段主臂作为运动输出臂接收外部命令；此时后臂物理示教灯必须灭，否则会拒收/忽略策略输出。`--intervention_manual_control=true --teleop.manual_control_mode=linked_teaching` 表示按 `i` 人工接管时采用松灵推荐的“联动示教模式从臂接管”：后臂仍保持 0xFC 从臂身份，不发 MIT 力矩、不切 0xFA，操作者按后臂物理示教按钮后，软件从 `GetArmJointMsgs()` 读取后臂真实关节角并转发给前臂。不要在 HIL 中实时切 `manual_control_mode=teaching`/0xFA。
+
+> ⚠️ 若策略**不是**带 `--rename_map` 训练的（即策略输入键本就和机器人相机同名），则**不要**加 `--dataset.rename_map`，否则又会对不上。
+
+> 📌 **数据集名不用加 `eval_`**：上游 `lerobot-record` 规定"挂策略录制 → 名字必须以 `eval_` 开头"，但 HIL rollout 采的是下一轮**训练数据**而非 eval。`lerobot-human-inloop-record` 已默认置 `allow_policy_without_eval_prefix=true`（[lerobot_record.py](../src/lerobot/scripts/lerobot_record.py) / [lerobot_human_inloop_record.py](../src/lerobot/scripts/lerobot_human_inloop_record.py)）跳过该检查，所以这里能直接用 `pickup_round2`，和 round1 命名一致、便于合并。
+
+### 5.1 OpenPI JAX pi0.5 远程人在回路（下次直接照这个跑）
+
+适用场景：pi0.5 checkpoint 是在 `/home/phl/workspace/openpi` 里训练的 **JAX/OpenPI** 版本，不在 Evo-RL 进程里加载权重；Evo-RL 只通过 websocket 调远程策略。使用前确认当前 Evo-RL 代码已经包含 `policy.type=openpi_remote` 接入；如果还没合回 `/home/phl/workspace/Evo-RL`，就先在实现 worktree 跑，并把下面第二步里的 `cd /home/phl/workspace/Evo-RL` 换成这个目录：
+
+```bash
+cd /home/phl/.config/superpowers/worktrees/Evo-RL/openpi-remote-hil
+```
+
+**第一步：启动 OpenPI websocket server（一个终端常驻）**
+
+```bash
+cd /home/phl/workspace/openpi
+
+export OPENPI_PIPERX_CONFIG=pi05_piperx_v30_lora
+export OPENPI_PIPERX_CHECKPOINT_DIR=/home/phl/workspace/openpi/checkpoints/pi05_piperx_v30_lora/pickup_round1_300_lora_b2/1000
+export OPENPI_PIPERX_PORT=8000
+
+./piperx_runs/03_serve_pi05_piperx_v30.sh \
+  --rtc-enabled \
+  --rtc-actions-per-chunk=10 \
+  --rtc-execution-horizon=10
+```
+
+看到 server 在 `:8000` 监听后再开第二个终端：
+
+```bash
+ss -ltnp 'sport = :8000'
+```
+
+**第二步：启动 Evo-RL 人在回路采集（另一个终端）**
+
+```bash
+cd /home/phl/workspace/Evo-RL
+conda activate evo-rl
+export PATH=/home/phl/miniconda3/envs/evo-rl/bin:$PATH
+export PYTHONPATH=/home/phl/workspace/openpi/packages/openpi-client/src:src
+
+PYTHONPATH=$PYTHONPATH /home/phl/miniconda3/envs/evo-rl/bin/python -m lerobot.scripts.lerobot_human_inloop_record \
+  --robot.type=piperx_follower \
+  --robot.port=can_follower \
+  --robot.id=my_piperx_follower \
+  --robot.require_calibration=false \
+  --robot.speed_ratio=20 \
+  --robot.cameras='{ top: {type: intelrealsense, serial_number_or_name: "420222072816", width: 640, height: 480, fps: 30, warmup_s: 8}, left_wrist: {type: intelrealsense, serial_number_or_name: "347522071712", width: 640, height: 480, fps: 30, warmup_s: 8}}' \
+  --teleop.type=piperx_leader \
+  --teleop.port=can_leader \
+  --teleop.id=my_piperx_leader \
+  --teleop.require_calibration=false \
+  --teleop.manual_control=false \
+  --teleop.command_high_follow=true \
+  --teleop.manual_control_mode=linked_teaching \
+  --teleop.allow_missing_ctrl_mode_on_connect=true \
+  --teleop.first_action_timeout_s=60 \
+  --dataset.repo_id=fmc3/eval_pickup_round2_openpi_hil \
+  --dataset.root=/home/phl/workspace/dataset/Robot/piperx/eval_pickup_round2_openpi_hil \
+  --dataset.single_task="Pull the red phone out from the right side of the tray and insert it into the left side" \
+  --dataset.num_episodes=20 \
+  --dataset.fps=30 \
+  --dataset.episode_time_s=30 \
+  --dataset.reset_time_s=5 \
+  --dataset.video=true \
+  --dataset.vcodec=h264 \
+  --dataset.push_to_hub=false \
+  --policy.type=openpi_remote \
+  --policy.host=127.0.0.1 \
+  --policy.port=8000 \
+  --policy.action_dim=7 \
+  --policy.action_horizon=10 \
+  --policy.actions_per_chunk=10 \
+  --policy.enable_rtc=true \
+  --policy_sync_to_teleop=true \
+  --intervention_manual_control=true \
+  --failure_reset_duration_s=10 \
+  --display_data=true \
+  --display_compressed_images=true
+```
+
+热键仍然不变：`i` 人工接管/退出接管，`s` 标成功并结束本集，`f` 标失败并结束本集，`←` 重录，`Esc` 停止。保存的数据仍会有 `complementary_info.policy_action`、`complementary_info.is_intervention`、`complementary_info.state`、`complementary_info.collector_policy_id` 和 `episode_success`。
+
+注意：
+
+- OpenPI 远程策略的 prompt 来自 `--dataset.single_task`。
+- `openpi_remote` **不要**开 `--acp_inference.enable=true`；ACP CFG 推理只用于 Evo-RL 本地策略，OpenPI JAX 策略由 server 端控制。
+- 带 policy 采集时，repo 名建议用 `eval_` 前缀，例如 `fmc3/eval_pickup_round2_openpi_hil`，避免 dataset 名 sanity check 拦截。
+- 如果报 `openpi-client` import 错，确认 `PYTHONPATH` 里有 `/home/phl/workspace/openpi/packages/openpi-client/src`。
+- 如果报连不上 `127.0.0.1:8000`，先确认 OpenPI server 终端没退出，再用 `ss -ltnp 'sport = :8000'` 检查端口。
 
 然后：
 

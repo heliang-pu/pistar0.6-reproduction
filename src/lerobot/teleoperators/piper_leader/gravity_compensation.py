@@ -57,6 +57,7 @@ class PiperGravityCompensationLoop:
         mit_kp: float,
         mit_kd: float,
         base_rpy_deg: tuple[float, float, float],
+        ramp_s: float,
         mode_refresh_interval_s: float,
         move_speed_ratio: int,
     ) -> None:
@@ -69,6 +70,7 @@ class PiperGravityCompensationLoop:
         self._torque_limit = float(torque_limit)
         self._mit_kp = float(mit_kp)
         self._mit_kd = float(mit_kd)
+        self._ramp_s = max(0.0, float(ramp_s))
         self._mode_refresh_interval_s = max(0.0, float(mode_refresh_interval_s))
         self._move_speed_ratio = int(move_speed_ratio)
 
@@ -89,6 +91,7 @@ class PiperGravityCompensationLoop:
         self._thread: threading.Thread | None = None
         self._stop_event = threading.Event()
         self._last_mode_refresh_t = 0.0
+        self._ramp_start_t = 0.0
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -166,8 +169,16 @@ class PiperGravityCompensationLoop:
         )
         return np.asarray(tau_full[: self._nq], dtype=np.float64)
 
+    def _apply_startup_ramp(self, tau: np.ndarray) -> np.ndarray:
+        if self._ramp_s <= 0.0:
+            return tau
+        elapsed_s = max(0.0, time.monotonic() - self._ramp_start_t)
+        alpha = min(elapsed_s / self._ramp_s, 1.0)
+        return tau * alpha
+
     def _run(self) -> None:
         self._send_mit_mode()
+        self._ramp_start_t = time.monotonic()
         dt = 1.0 / self._control_hz
         while not self._stop_event.is_set():
             start_t = time.perf_counter()
@@ -176,6 +187,7 @@ class PiperGravityCompensationLoop:
             q_rad, v_rad = self._read_q_v()
             tau = self._compute_gravity_torque(q_rad, v_rad)
             tau = np.clip(self._tx_ratio * tau, -self._torque_limit, self._torque_limit)
+            tau = self._apply_startup_ramp(tau)
 
             for idx in range(6):
                 self._arm.JointMitCtrl(

@@ -40,6 +40,11 @@ class PiperLeaderConfigBase:
 
     # Manual backdrivable mode for human teleop
     manual_control: bool = True
+    # How manual_control=true should make the leader hand-guidable:
+    # - "gravity_comp": local MIT torque gravity compensation loop
+    # - "linked_teaching": keep follower role (0xFC) and use the hardware teaching button
+    # - "teaching": PiPER master/teaching input role (0xFA)
+    manual_control_mode: str = "gravity_comp"
 
     # Read control messages from leader first, fallback to feedback state if missing
     prefer_ctrl_messages: bool = True
@@ -63,6 +68,7 @@ class PiperLeaderConfigBase:
     gravity_comp_mit_kp: float = 0.0
     gravity_comp_mit_kd: float = 0.0
     gravity_comp_base_rpy_deg: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    gravity_comp_ramp_s: float = 1.0
 
     # Calibration precision:
     # homing_offset/range_min/range_max are stored as "degree * calibration_scale".
@@ -89,6 +95,8 @@ def _validate_piper_leader_config(config: PiperLeaderConfigBase) -> None:
         raise ValueError("`gravity_comp_torque_limit` must be > 0.")
     if len(config.gravity_comp_base_rpy_deg) != 3:
         raise ValueError("`gravity_comp_base_rpy_deg` must contain exactly 3 values.")
+    if config.gravity_comp_ramp_s < 0:
+        raise ValueError("`gravity_comp_ramp_s` must be >= 0.")
     if config.calibration_scale <= 0:
         raise ValueError("`calibration_scale` must be > 0.")
     if not isinstance(config.require_calibration, bool):
@@ -97,6 +105,10 @@ def _validate_piper_leader_config(config: PiperLeaderConfigBase) -> None:
         raise ValueError("allow_missing_ctrl_mode_on_connect must be true or false.")
     if config.first_action_timeout_s < 0:
         raise ValueError("`first_action_timeout_s` must be >= 0.")
+    if config.manual_control_mode not in {"gravity_comp", "linked_teaching", "teaching"}:
+        raise ValueError(
+            "`manual_control_mode` must be 'gravity_comp', 'linked_teaching', or 'teaching'."
+        )
     if config.startup_sleep_s < 0:
         raise ValueError("`startup_sleep_s` must be >= 0.")
     if not (0 <= config.gripper_effort_default <= 5000):

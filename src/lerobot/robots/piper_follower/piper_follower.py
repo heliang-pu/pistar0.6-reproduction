@@ -136,7 +136,7 @@ class PiperFollower(Robot):
         logger.info("%s connected.", self)
 
     def _use_uncalibrated_passthrough(self) -> bool:
-        return not self.is_calibrated and not self.config.require_calibration
+        return not self.config.require_calibration
 
     @property
     def is_calibrated(self) -> bool:

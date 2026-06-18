@@ -29,10 +29,10 @@ ip -br link show can_leader can_follower
 bash /home/phl/workspace/Evo-RL/piper_x_runs/01_verify_teleop.sh
 ```
 
-- 主臂会进入**重力补偿**(变"软",可手扶);**手扶主臂**,看**从臂是否实时跟随**。
+- 手扶主臂,看从臂是否实时跟随；这一步验证主臂作为输入能被读取,不代表策略阶段主臂已能作为 0xFC 输出臂跟随策略。
 - 跟随正常 → `Ctrl-C` 退出,进第 2 步。
 - **若报 `Piper leader did not report enabled state` / `Failed to switch ... manual-control`**(你之前就卡在这)→ 见文末「主臂未使能」排查。**这关不过,采的数据是无效的。**
-- 主臂松手往下掉 → 在 `env.sh` 里调 `GRAV_TX_RATIO`(先 1.15)/ `GRAV_TORQUE_LIMIT`(先 12)。
+- HIL 现在默认是松灵推荐的 `linked_teaching`:策略阶段后臂跟随 policy，此时后臂物理示教灯必须灭；按 `i` 后再按后臂物理示教按钮接管，软件读 `GetArmJointMsgs()` 转发给前臂，不发 MIT 重补力矩。
 
 ---
 
@@ -160,7 +160,7 @@ lerobot-train \
 ## 常见问题速查
 
 **① 主臂未使能(`Piper leader did not report enabled state` / `Failed to switch manual-control to True`)** ← 你当前的坎
-- 主臂没上电 / 不在 **0xFC follower 模式**(在示教模式会拒收) → 切模式、确认固件 ≥ 1.8.5。
+- 主臂没上电 / 不在 **0xFC follower 模式**(如果被切成 0xFA master/teaching 角色会拒收策略输出) → 切回 0xFC、确认固件 ≥ 1.8.5。
 - 主臂只有"动起来"才发 CAN 帧 → 连接后**轻推一下主臂**;或加 `--teleop.allow_missing_ctrl_mode_on_connect=true`(脚本里 record 已带类似处理,teleop 可手动加)。
 - 看 CAN 有没有帧:`candump can_leader`(手扶主臂时应有数据流)。
 - enable 超时:加 `--teleop.enable_timeout_s=10`。
@@ -170,6 +170,8 @@ lerobot-train \
 
 **③ `FileExistsError: ... 数据集目录已存在`**:换 `env.sh` 里的 `DATASET_ROOT`/`HF_REPO` 名,或删掉旧目录。
 
-**④ 主臂下垂/扶不住**:`env.sh` 调 `GRAV_TX_RATIO`(↑)、`GRAV_TORQUE_LIMIT`(↑),一次一个小步调。
+**④ 按 `i` 后主臂下垂/扶不住**:默认 `linked_teaching` 需要按后臂物理示教按钮；只有显式改成 `LEADER_MANUAL_CONTROL_MODE=gravity_comp` 时，才调 `GRAV_TX_RATIO` / `GRAV_TORQUE_LIMIT`。
 
-**⑤ LFS / piper_x URDF**:已用 AgileX 官方惯性绕过,无需 `git lfs pull`(上游配额封锁,拉不动也没关系)。
+**⑤ 策略阶段主臂不跟着动**:确认后臂物理示教灯是灭的，并且启动输出里有 `command_high_follow=true`。绿灯只在按 `i` 接管后打开。
+
+**⑥ LFS / piper_x URDF**:已用 AgileX 官方惯性绕过,无需 `git lfs pull`(上游配额封锁,拉不动也没关系)。

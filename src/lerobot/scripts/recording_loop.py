@@ -109,6 +109,7 @@ def record_loop(
     display_compressed_images: bool = False,
     policy_sync_executor: PolicySyncDualArmExecutor | None = None,
     intervention_state_machine_enabled: bool = True,
+    intervention_manual_control: bool = True,
     collector_policy_id_policy: str = "policy",
     collector_policy_id_human: str = "human",
     acp_inference: ACPInferenceConfig | None = None,
@@ -160,6 +161,7 @@ def record_loop(
     intervention_enabled = intervention_state_machine_enabled and policy is not None and has_teleop
     intervention_state = INTERVENTION_STATE_POLICY
     last_teleop_action: RobotAction | None = None
+    last_sent_action: RobotAction | None = None
     teleop_fallback_warned = False
 
     teleop_arm_for_mode_switch: Any | None = None
@@ -241,6 +243,27 @@ def record_loop(
                 sleep_s = interval_s if interval_s > 0.0 else remaining_s
                 time.sleep(min(sleep_s, remaining_s))
 
+    def should_poll_teleop_input() -> bool:
+        if not intervention_enabled:
+            return True
+        return intervention_state == INTERVENTION_STATE_ACTIVE
+
+    def read_teleop_action_if_available(device: Teleoperator, action_name: str) -> RobotAction | None:
+        config = getattr(device, "config", None)
+        can_poll_live_action = (
+            getattr(config, "allow_missing_ctrl_mode_on_connect", False) is True
+            and getattr(device, "_last_raw_action", None) is None
+            and hasattr(device, "_read_live_raw_action")
+        )
+        if can_poll_live_action:
+            action = device._read_live_raw_action()
+            if action is None:
+                return None
+            device._last_raw_action = dict(action)
+            return action
+
+        return run_with_connection_retry(action_name, device.get_action)
+
     timestamp = 0
     start_episode_t = time.perf_counter()
     while timestamp < control_time_s:
@@ -255,7 +278,7 @@ def record_loop(
             if intervention_enabled:
                 if intervention_state == INTERVENTION_STATE_POLICY:
                     intervention_state = INTERVENTION_STATE_ACTIVE
-                    set_teleop_manual_control(configured_manual_control)
+                    set_teleop_manual_control(intervention_manual_control)
                     logging.info("Intervention enabled (S1): teleop actions now override policy execution.")
                 else:
                     intervention_state = INTERVENTION_STATE_RELEASE
@@ -306,27 +329,33 @@ def record_loop(
             )
             act_processed_policy = make_robot_action(policy_action, dataset.features)
 
-        if isinstance(teleop, Teleoperator):
-            act = run_with_connection_retry("teleop.get_action", teleop.get_action)
+        if isinstance(teleop, Teleoperator) and should_poll_teleop_input():
+            act = read_teleop_action_if_available(teleop, "teleop.get_action")
 
             # Applies a pipeline to the raw teleop action, default is IdentityProcessor
-            act_processed_teleop = teleop_action_processor((act, obs))
+            if act is not None:
+                act_processed_teleop = teleop_action_processor((act, obs))
 
-        elif isinstance(teleop, list):
-            arm_action = run_with_connection_retry("teleop_arm.get_action", teleop_arm.get_action)
-            arm_action = {f"arm_{k}": v for k, v in arm_action.items()}
-            keyboard_action = teleop_keyboard.get_action()
-            base_action = robot._from_keyboard_to_base_action(keyboard_action)
-            act = {**arm_action, **base_action} if len(base_action) > 0 else arm_action
-            act_processed_teleop = teleop_action_processor((act, obs))
+        elif isinstance(teleop, list) and should_poll_teleop_input():
+            arm_action = read_teleop_action_if_available(teleop_arm, "teleop_arm.get_action")
+            if arm_action is not None:
+                arm_action = {f"arm_{k}": v for k, v in arm_action.items()}
+                keyboard_action = teleop_keyboard.get_action()
+                base_action = robot._from_keyboard_to_base_action(keyboard_action)
+                act = {**arm_action, **base_action} if len(base_action) > 0 else arm_action
+                act_processed_teleop = teleop_action_processor((act, obs))
 
         if act_processed_policy is None and act_processed_teleop is None:
-            logging.info(
-                "No policy or teleoperator provided, skipping action generation."
-                "This is likely to happen when resetting the environment without a teleop device."
-                "The robot won't be at its rest position at the start of the next episode."
-            )
-            continue
+            if not (intervention_enabled and intervention_state == INTERVENTION_STATE_ACTIVE):
+                logging.info(
+                    "No policy or teleoperator provided, skipping action generation."
+                    "This is likely to happen when resetting the environment without a teleop device."
+                    "The robot won't be at its rest position at the start of the next episode."
+                )
+                dt_s = time.perf_counter() - start_loop_t
+                precise_sleep(max(1 / fps - dt_s, 0.0))
+                timestamp = time.perf_counter() - start_episode_t
+                continue
 
         if act_processed_teleop is not None:
             last_teleop_action = act_processed_teleop
@@ -355,13 +384,23 @@ def record_loop(
                         "Intervention is active but teleop action is unavailable; falling back to policy action."
                     )
                     teleop_fallback_warned = True
-            else:
-                action_values = zero_policy_action
+            elif last_sent_action is not None:
+                action_values = last_sent_action
                 if not teleop_fallback_warned:
                     logging.warning(
-                        "Intervention is active but no teleop/policy action is available; sending zero action."
+                        "Intervention is active but teleop action is not available yet; holding last sent action."
                     )
                     teleop_fallback_warned = True
+            else:
+                if not teleop_fallback_warned:
+                    logging.warning(
+                        "Intervention is active but teleop action is not available yet; skipping command."
+                    )
+                    teleop_fallback_warned = True
+                dt_s = time.perf_counter() - start_loop_t
+                precise_sleep(max(1 / fps - dt_s, 0.0))
+                timestamp = time.perf_counter() - start_episode_t
+                continue
         else:
             action_values = act_processed_policy if act_processed_policy is not None else act_processed_teleop
 
@@ -385,6 +424,7 @@ def record_loop(
                 "robot.send_action",
                 lambda robot_action_to_send=robot_action_to_send: robot.send_action(robot_action_to_send),
             )
+        last_sent_action = dict(_sent_action)
 
         # Write to dataset
         if dataset is not None:

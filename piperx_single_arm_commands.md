@@ -5,7 +5,7 @@ Date: 2026-06-16
 Environment:
 
 ```bash
-cd /home/phl/workspace/Evo-RL
+cd /home/phl/workspace/fmc3-robotlab
 export PYTHONPATH=src
 PYTHON=/home/phl/miniconda3/envs/lerobot/bin/python
 ```
@@ -48,7 +48,7 @@ timeout 5s candump -L can_leader
 ## Teleoperate
 
 ```bash
-cd /home/phl/workspace/Evo-RL
+cd /home/phl/workspace/fmc3-robotlab
 
 PYTHONPATH=src /home/phl/miniconda3/envs/lerobot/bin/python -m lerobot.scripts.lerobot_teleoperate \
   --robot.type=piperx_follower \
@@ -78,7 +78,7 @@ phl/piperx_single_test_001
 Record more episodes into the same dataset:
 
 ```bash
-cd /home/phl/workspace/Evo-RL
+cd /home/phl/workspace/fmc3-robotlab
 
 PYTHONPATH=src /home/phl/miniconda3/envs/lerobot/bin/python -m lerobot.scripts.lerobot_record \
   --robot.type=piperx_follower \
@@ -116,7 +116,7 @@ If the views are reversed, swap the two serial numbers in the command.
 If recording drops frames or fails to start, either move the top camera to a USB 3 port or change both camera fps values and `--dataset.fps` back to 15.
 
 ```bash
-cd /home/phl/workspace/Evo-RL
+cd /home/phl/workspace/fmc3-robotlab
 
 PYTHONPATH=src /home/phl/miniconda3/envs/lerobot/bin/python -m lerobot.scripts.lerobot_record \
   --robot.type=piperx_follower \
@@ -193,7 +193,7 @@ PYTHONPATH=src /home/phl/miniconda3/envs/lerobot/bin/python -m lerobot.scripts.l
 Replay episode 0:
 
 ```bash
-cd /home/phl/workspace/Evo-RL
+cd /home/phl/workspace/fmc3-robotlab
 
 PYTHONPATH=src /home/phl/miniconda3/envs/lerobot/bin/python -m lerobot.scripts.lerobot_replay \
   --robot.type=piperx_follower \
@@ -208,7 +208,7 @@ PYTHONPATH=src /home/phl/miniconda3/envs/lerobot/bin/python -m lerobot.scripts.l
 Replay episode 1:
 
 ```bash
-cd /home/phl/workspace/Evo-RL
+cd /home/phl/workspace/fmc3-robotlab
 
 PYTHONPATH=src /home/phl/miniconda3/envs/lerobot/bin/python -m lerobot.scripts.lerobot_replay \
   --robot.type=piperx_follower \
@@ -223,7 +223,7 @@ PYTHONPATH=src /home/phl/miniconda3/envs/lerobot/bin/python -m lerobot.scripts.l
 Replay episode 2:
 
 ```bash
-cd /home/phl/workspace/Evo-RL
+cd /home/phl/workspace/fmc3-robotlab
 
 PYTHONPATH=src /home/phl/miniconda3/envs/lerobot/bin/python -m lerobot.scripts.lerobot_replay \
   --robot.type=piperx_follower \

@@ -1,6 +1,6 @@
 # Pi*0.6（pistar06）+ ACP 全流程操作文档 — 松灵 PiPER-X 单臂主从臂
 
-本文档给出在 **AgileX（松灵）PiPER-X 单臂、主臂(leader)+从臂(follower) 遥操作** 硬件上，跑通 Evo-RL 离线 RL 闭环的完整命令。算法核心是 **Pi\*0.6 价值函数（`pistar06`）** + **Advantage-Conditioned Policy（ACP）**。
+本文档给出在 **AgileX（松灵）PiPER-X 单臂、主臂(leader)+从臂(follower) 遥操作** 硬件上，跑通 FMC3-RobotLab 离线 RL 闭环的完整命令。算法核心是 **Pi\*0.6 价值函数（`pistar06`）** + **Advantage-Conditioned Policy（ACP）**。
 
 文中所有 CLI 参数均已逐条对照源码核验（每个 flag 都真实存在、嵌套正确）。命令里出现的占位值（数据集名、路径、相机序列号、checkpoint 路径）请按你的实际情况替换，但 **flag 本身不要改**。
 
@@ -32,12 +32,12 @@ inloop-record      value-train    value-infer          --acp.enable=true      in
 ## 0.1 环境与硬件前置
 
 ```bash
-cd /home/phl/workspace/Evo-RL
+cd /home/phl/workspace/fmc3-robotlab
 conda activate evo-rl                 # python 3.10，已 pip install -e ".[smolvla]"
 export PATH=/home/phl/miniconda3/envs/evo-rl/bin:$PATH
 export PYTHONPATH=src
 
-# 这个入口只在 Evo-RL/evo-rl 环境里有；不要在 /home/phl/workspace/lerobot + lerobot-piperx 里跑。
+# 这个入口只在 FMC3-RobotLab/evo-rl 环境里有；不要在 /home/phl/workspace/lerobot + lerobot-piperx 里跑。
 which lerobot-human-inloop-record
 # transformers 必须装好（policies/__init__.py 会 eager import，否则连 teleop/record 都 import 失败）
 ```
@@ -99,7 +99,7 @@ lerobot-teleoperate \
 > 强烈建议**带相机录制**：pistar06 价值函数用 SigLIP 视觉、smolvla 也吃 `observation.images.*`，没相机这两步会很弱。下例相机为本机实际的 top/left_wrist 双 RealSense，按你的序列号改。
 
 ```bash
-cd /home/phl/workspace/Evo-RL
+cd /home/phl/workspace/fmc3-robotlab
 conda activate evo-rl
 export PYTHONPATH=src
 
@@ -166,7 +166,7 @@ lerobot-human-inloop-record \
 续录到约 200 条时使用的命令如下。注意这里用 `python -m` 写法，不依赖 `lerobot-human-inloop-record` 是否已经装进当前 shell 的 `PATH`。
 
 ```bash
-cd /home/phl/workspace/Evo-RL
+cd /home/phl/workspace/fmc3-robotlab
 conda activate evo-rl
 export PATH=/home/phl/miniconda3/envs/evo-rl/bin:$PATH
 
@@ -202,7 +202,7 @@ PYTHONPATH=src /home/phl/miniconda3/envs/evo-rl/bin/python -m lerobot.scripts.le
 数据集健康检查命令：
 
 ```bash
-cd /home/phl/workspace/Evo-RL
+cd /home/phl/workspace/fmc3-robotlab
 conda activate evo-rl
 export PATH=/home/phl/miniconda3/envs/evo-rl/bin:$PATH
 
@@ -285,7 +285,7 @@ accelerate launch --multi_gpu --num_processes=2 $(which lerobot-value-train) \
 下载命令：
 
 ```bash
-cd /home/phl/workspace/Evo-RL
+cd /home/phl/workspace/fmc3-robotlab
 conda activate evo-rl
 export PATH=/home/phl/miniconda3/envs/evo-rl/bin:$PATH
 
@@ -373,7 +373,7 @@ torch.OutOfMemoryError: CUDA out of memory
 先跑 200 step 测速：
 
 ```bash
-cd /home/phl/workspace/Evo-RL
+cd /home/phl/workspace/fmc3-robotlab
 conda activate evo-rl
 export PATH=/home/phl/miniconda3/envs/evo-rl/bin:$PATH
 
@@ -404,7 +404,7 @@ PYTHONPATH=src /home/phl/miniconda3/envs/evo-rl/bin/python -m lerobot.scripts.le
 若 200 step 正常，再跑正式版：
 
 ```bash
-cd /home/phl/workspace/Evo-RL
+cd /home/phl/workspace/fmc3-robotlab
 conda activate evo-rl
 export PATH=/home/phl/miniconda3/envs/evo-rl/bin:$PATH
 
@@ -522,7 +522,7 @@ lerobot-train \
   --num_workers=4 \
   --save_freq=5000 \
   --log_freq=200 \
-  --output_dir=/home/phl/workspace/Evo-RL/outputs/train/piperx_acp_round1 \
+  --output_dir=/home/phl/workspace/fmc3-robotlab/outputs/train/piperx_acp_round1 \
   --job_name=piperx_acp_round1 \
   --wandb.enable=false
 ```
@@ -537,7 +537,7 @@ accelerate launch --multi_gpu --num_processes=2 $(which lerobot-train) \
   --acp.indicator_field=complementary_info.acp_indicator_round1 \
   --acp.indicator_dropout_prob=0.1 \
   --batch_size=32 --steps=20000 --save_freq=5000 \
-  --output_dir=/home/phl/workspace/Evo-RL/outputs/train/piperx_acp_round1_mg
+  --output_dir=/home/phl/workspace/fmc3-robotlab/outputs/train/piperx_acp_round1_mg
 ```
 
 （`--batch_size=32 --num_processes=2` → 有效 batch 64。）
@@ -571,7 +571,7 @@ lerobot-human-inloop-record \
   --teleop.command_high_follow=true \
   --teleop.manual_control_mode=linked_teaching \
   --teleop.allow_missing_ctrl_mode_on_connect=true --teleop.first_action_timeout_s=60 \
-  --policy.path=/home/phl/workspace/Evo-RL/outputs/train/piperx_acp_round1/checkpoints/last/pretrained_model \
+  --policy.path=/home/phl/workspace/fmc3-robotlab/outputs/train/piperx_acp_round1/checkpoints/last/pretrained_model \
   --policy.device=cuda \
   --policy_sync_to_teleop=true \
   --intervention_manual_control=true \
@@ -626,7 +626,7 @@ PiPER/PiPER-X 要求策略阶段主臂和从臂都在 0xFC follower/motion-outpu
 
 ### 5.1 OpenPI JAX pi0.5 远程人在回路（下次直接照这个跑）
 
-适用场景：pi0.5 checkpoint 是在 `/home/phl/workspace/openpi` 里训练的 **JAX/OpenPI** 版本，不在 Evo-RL 进程里加载权重；Evo-RL 只通过 websocket 调远程策略。使用前确认当前 Evo-RL 代码已经包含 `policy.type=openpi_remote` 接入；如果还没合回 `/home/phl/workspace/Evo-RL`，就先在实现 worktree 跑，并把下面第二步里的 `cd /home/phl/workspace/Evo-RL` 换成这个目录：
+适用场景：pi0.5 checkpoint 是在 `/home/phl/workspace/openpi` 里训练的 **JAX/OpenPI** 版本，不在 FMC3-RobotLab 进程里加载权重；FMC3-RobotLab 只通过 websocket 调远程策略。使用前确认当前 FMC3-RobotLab 代码已经包含 `policy.type=openpi_remote` 接入；如果还没合回 `/home/phl/workspace/fmc3-robotlab`，就先在实现 worktree 跑，并把下面第二步里的 `cd /home/phl/workspace/fmc3-robotlab` 换成这个目录：
 
 ```bash
 cd /home/phl/.config/superpowers/worktrees/Evo-RL/openpi-remote-hil
@@ -653,10 +653,10 @@ export OPENPI_PIPERX_PORT=8000
 ss -ltnp 'sport = :8000'
 ```
 
-**第二步：启动 Evo-RL 人在回路采集（另一个终端）**
+**第二步：启动 FMC3-RobotLab 人在回路采集（另一个终端）**
 
 ```bash
-cd /home/phl/workspace/Evo-RL
+cd /home/phl/workspace/fmc3-robotlab
 conda activate evo-rl
 export PATH=/home/phl/miniconda3/envs/evo-rl/bin:$PATH
 export PYTHONPATH=/home/phl/workspace/openpi/packages/openpi-client/src:src
@@ -706,7 +706,7 @@ PYTHONPATH=$PYTHONPATH /home/phl/miniconda3/envs/evo-rl/bin/python -m lerobot.sc
 注意：
 
 - OpenPI 远程策略的 prompt 来自 `--dataset.single_task`。
-- `openpi_remote` **不要**开 `--acp_inference.enable=true`；ACP CFG 推理只用于 Evo-RL 本地策略，OpenPI JAX 策略由 server 端控制。
+- `openpi_remote` **不要**开 `--acp_inference.enable=true`；ACP CFG 推理只用于 FMC3-RobotLab 本地策略，OpenPI JAX 策略由 server 端控制。
 - 带 policy 采集时，repo 名建议用 `eval_` 前缀，例如 `fmc3/eval_pickup_round2_openpi_hil`，避免 dataset 名 sanity check 拦截。
 - 如果报 `openpi-client` import 错，确认 `PYTHONPATH` 里有 `/home/phl/workspace/openpi/packages/openpi-client/src`。
 - 如果报连不上 `127.0.0.1:8000`，先确认 OpenPI server 终端没退出，再用 `ss -ltnp 'sport = :8000'` 检查端口。

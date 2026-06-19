@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-Evo-RL is a real-world **offline RL pipeline for vision-language-action (VLA) policies**, built as a fork/extension of [LeRobot](https://github.com/huggingface/lerobot) (pinned at version 0.4.4). The package is still named `lerobot` and lives under `src/lerobot/`, so most of the tree is upstream LeRobot. The Evo-RL value-add is layered on top: a value-function training/inference stage, an **Advantage-Conditioned Policy (ACP)** mechanism, and a human-in-the-loop recorder. When working here, assume upstream LeRobot conventions apply unless a file is one of the Evo-RL-specific additions listed below.
+FMC3-RobotLab is a real-world **offline RL pipeline for vision-language-action (VLA) policies**, built as a fork/extension of [LeRobot](https://github.com/huggingface/lerobot) (pinned at version 0.4.4). The package is still named `lerobot` and lives under `src/lerobot/`, so most of the tree is upstream LeRobot. The FMC3-RobotLab value-add is layered on top: a value-function training/inference stage, an **Advantage-Conditioned Policy (ACP)** mechanism, and a human-in-the-loop recorder. When working here, assume upstream LeRobot conventions apply unless a file is one of the FMC3-RobotLab-specific additions listed below.
 
 Supported real hardware: SO-series (SO100/SO101) over serial, and AgileX PiPER/PiPER-X over CAN (single and bimanual).
 
@@ -31,7 +31,7 @@ Lint config lives in `pyproject.toml`: ruff line-length 110, double quotes, `E50
 
 All user-facing functionality is exposed as `lerobot-*` console scripts (entry points in `[project.scripts]` of `pyproject.toml` → `src/lerobot/scripts/lerobot_*.py`). CLIs use **draccus** for dataclass-based config parsing: every flag like `--acp.indicator_field=...` maps to a nested dataclass field, and `--config_path=<train_config.json>` reloads a saved run config.
 
-## The Evo-RL iterative loop (the core architecture)
+## The FMC3-RobotLab iterative loop (the core architecture)
 
 The whole pipeline is a closed loop. Understanding the data flow between stages matters more than any single file:
 
@@ -56,14 +56,14 @@ ACP conditions the policy by **injecting a tag into the task text** (not via a s
 
 Value implementations live under `src/lerobot/values/<name>/` and mirror the policy plugin layout: `configuration_*.py` (registered via `@PreTrainedConfig.register_subclass("<name>")`), `modeling_*.py` (a `PreTrainedPolicy` subclass implementing `forward`, `predict_value`, and `build_training_raw_batch_hook`), and `processor_*.py` (`make_<name>_pre_post_processors`). Only `pistar06` exists today, and `--value.type` is hard-checked against `"pistar06"` in [configs/value_train.py](src/lerobot/configs/value_train.py) and [scripts/lerobot_value_infer.py](src/lerobot/scripts/lerobot_value_infer.py) — adding a new value type requires relaxing those checks.
 
-### Evo-RL-specific policies & the policy registry
+### FMC3-RobotLab-specific policies & the policy registry
 
 Beyond the upstream LeRobot policy set, this repo adds its own policies under `src/lerobot/policies/`, all discovered through `policies/factory.py` via the same `@PreTrainedConfig.register_subclass("<name>")` decorator:
 
-- **`evo1`** ([src/lerobot/policies/evo1/](src/lerobot/policies/evo1/)) — Evo-RL's own VLA: an InternVL3 embedder (`internvl3_embedder.py`) + flow-matching action head (`flow_matching.py`), `EVO1Policy` in `modeling_evo1.py`. Two-stage training via `--policy.training_stage`: `stage1` freezes the VLM and trains only the action head; `stage2` finetunes both. `resume_pretrain=true` is the stage1→stage2 handoff (load weights only, fresh optimizer/scheduler). Needs `flash-attn` matched exactly to your torch/CUDA/Python/ABI — see [evo1/README.md](src/lerobot/policies/evo1/README.md) and `evo1/KNOWN_ISSUES.md` before training.
+- **`evo1`** ([src/lerobot/policies/evo1/](src/lerobot/policies/evo1/)) — FMC3-RobotLab's own VLA: an InternVL3 embedder (`internvl3_embedder.py`) + flow-matching action head (`flow_matching.py`), `EVO1Policy` in `modeling_evo1.py`. Two-stage training via `--policy.training_stage`: `stage1` freezes the VLM and trains only the action head; `stage2` finetunes both. `resume_pretrain=true` is the stage1→stage2 handoff (load weights only, fresh optimizer/scheduler). Needs `flash-attn` matched exactly to your torch/CUDA/Python/ABI — see [evo1/README.md](src/lerobot/policies/evo1/README.md) and `evo1/KNOWN_ISSUES.md` before training.
 - **RL-side policies** `sac`, `sarm`, and the reward classifier under `sac/reward_model/` (registered `reward_classifier`) back the HIL-SERL infra in `rl/`.
 
-The `feature/port-lerobot-policies` branch is widening the factory to register **every** upstream LeRobot policy name (`eo1`, `groot`, `molmoact2`, `multi_task_dit`, `vla_jepa`, `wall_x`, `xvla`, ...) while keeping the Evo-RL-only policies intact; the contract is pinned by [tests/policies/test_policy_registry_port.py](tests/policies/test_policy_registry_port.py) (asserts the expected set is a subset of `PreTrainedConfig.get_known_choices()`). Add new policy names to that test when porting more.
+The `feature/port-lerobot-policies` branch is widening the factory to register **every** upstream LeRobot policy name (`eo1`, `groot`, `molmoact2`, `multi_task_dit`, `vla_jepa`, `wall_x`, `xvla`, ...) while keeping the FMC3-RobotLab-only policies intact; the contract is pinned by [tests/policies/test_policy_registry_port.py](tests/policies/test_policy_registry_port.py) (asserts the expected set is a subset of `PreTrainedConfig.get_known_choices()`). Add new policy names to that test when porting more.
 
 ### Human-in-the-loop recording
 
@@ -73,11 +73,11 @@ Hotkeys: `i` intervention toggle, `s` success+end, `f` failure+end, `→` end lo
 
 ## Code layout
 
-- `src/lerobot/` — the installed package (named `lerobot`). Upstream subsystems: `policies/`, `datasets/`, `robots/`, `teleoperators/`, `cameras/`, `motors/`, `processor/`, `optim/`, `envs/`, `transport/`, `async_inference/`. Evo-RL-only policies live in `policies/` too: `evo1/`, `sac/`, `sarm/` (see "Evo-RL-specific policies" above).
-- `src/lerobot/values/` — **Evo-RL**: value function plugins.
-- `src/lerobot/rl/` — **Evo-RL** ACP code (`acp_hook.py`, `acp_tags.py`, `acp_dataset_stats.py`) plus upstream HIL-SERL actor/learner RL infra (`actor.py`, `learner.py`, `buffer.py`, `gym_manipulator.py`, ...).
-- `src/lerobot/scripts/` — all CLI entry points. Evo-RL-specific: `lerobot_human_inloop_record.py`, `lerobot_value_train.py`, `lerobot_value_infer.py`, `lerobot_dataset_report.py`, `lerobot_export_boundary_frames.py`.
-- `src/lerobot/configs/` — draccus config dataclasses. Evo-RL-specific: `value.py`, `value_train.py`; ACP additions in `train.py`.
+- `src/lerobot/` — the installed package (named `lerobot`). Upstream subsystems: `policies/`, `datasets/`, `robots/`, `teleoperators/`, `cameras/`, `motors/`, `processor/`, `optim/`, `envs/`, `transport/`, `async_inference/`. FMC3-RobotLab-only policies live in `policies/` too: `evo1/`, `sac/`, `sarm/` (see "FMC3-RobotLab-specific policies" above).
+- `src/lerobot/values/` — **FMC3-RobotLab**: value function plugins.
+- `src/lerobot/rl/` — **FMC3-RobotLab** ACP code (`acp_hook.py`, `acp_tags.py`, `acp_dataset_stats.py`) plus upstream HIL-SERL actor/learner RL infra (`actor.py`, `learner.py`, `buffer.py`, `gym_manipulator.py`, ...).
+- `src/lerobot/scripts/` — all CLI entry points. FMC3-RobotLab-specific: `lerobot_human_inloop_record.py`, `lerobot_value_train.py`, `lerobot_value_infer.py`, `lerobot_dataset_report.py`, `lerobot_export_boundary_frames.py`.
+- `src/lerobot/configs/` — draccus config dataclasses. FMC3-RobotLab-specific: `value.py`, `value_train.py`; ACP additions in `train.py`.
 - `tests/` — mirrors the source layout (`tests/value/`, `tests/rl/`, `tests/policies/`, ...). Use the matching subdir when adding tests.
 - `src/lerobot/assets/piper_description/` and `piper_x_description/` are **Git LFS** assets — run `git lfs pull` / `git lfs checkout` for them before PiPER teleop.
 

@@ -50,7 +50,7 @@ def get_piper_sdk() -> tuple[type[Any], Any]:
         return C_PiperInterface_V2, LogLevel
     except ModuleNotFoundError as exc:
         raise ModuleNotFoundError(
-            "Could not import `piper_sdk`. Install Evo-RL dependencies first (for example: `pip install -e .`)."
+            "Could not import `piper_sdk`. Install FMC3-RobotLab dependencies first (for example: `pip install -e .`)."
         ) from exc
 
 

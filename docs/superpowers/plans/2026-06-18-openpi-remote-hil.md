@@ -875,7 +875,7 @@ export OPENPI_PIPERX_CHECKPOINT_DIR=/home/phl/workspace/openpi/checkpoints/pi05_
 再在 Evo-RL 里启动 `lerobot-human-inloop-record`，策略类型改为 `openpi_remote`：
 
 ```bash
-cd /home/phl/workspace/Evo-RL
+cd /home/phl/workspace/fmc3-robotlab
 export PYTHONPATH=/home/phl/workspace/openpi/packages/openpi-client/src:$PYTHONPATH
 PYTHONPATH=src:$PYTHONPATH python -m lerobot.scripts.lerobot_human_inloop_record \
   --robot.type=piperx_follower \

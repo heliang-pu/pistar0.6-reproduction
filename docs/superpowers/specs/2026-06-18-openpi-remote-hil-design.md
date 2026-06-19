@@ -29,7 +29,7 @@ export OPENPI_PIPERX_CHECKPOINT_DIR=/home/phl/workspace/openpi/checkpoints/pi05_
 Then record from Evo-RL:
 
 ```bash
-cd /home/phl/workspace/Evo-RL
+cd /home/phl/workspace/fmc3-robotlab
 PYTHONPATH=src python -m lerobot.scripts.lerobot_human_inloop_record \
   --robot.type=piperx_follower \
   --teleop.type=piperx_leader \

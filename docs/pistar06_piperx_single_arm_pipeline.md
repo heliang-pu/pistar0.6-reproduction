@@ -77,18 +77,19 @@ lerobot-teleoperate \
   --teleop.port=can_leader \
   --teleop.id=my_piperx_leader \
   --teleop.require_calibration=false \
-  --teleop.manual_control=false \
+  --teleop.manual_control=true \
+  --teleop.manual_control_mode=gravity_comp \
   --teleop.allow_missing_ctrl_mode_on_connect=true \
   --teleop.first_action_timeout_s=60
 ```
 
 - `--robot.speed_ratio` 取值 0–100，先用 **20** 保命，确认无误再调高。
-- policy rollout/主从 1:1 同步时启动保持 `manual_control=false`，并保持 `command_high_follow=true`。HIL 默认走松灵推荐的 `linked_teaching`：后臂保持 0xFC 从臂身份，策略阶段物理示教灯必须灭；按 `i` 接管后再按后臂物理示教按钮，软件读取 `GetArmJointMsgs()` 转发给前臂。
-- `linked_teaching` 不发本地 MIT 重力补偿力矩，也不实时切到 0xFA teaching/master；若改用 `gravity_comp` 才需要调 `HIL_GRAV_*`。
+- 纯遥操/纯采集时启动保持 `manual_control=true`，直接开启 Evo-RL 一样的软件侧 `gravity_comp`。policy rollout/主从 1:1 同步时启动保持 `manual_control=false`，并保持 `command_high_follow=true`；按 `i` 接管后再启动本地 MIT 重力补偿。
+- `gravity_comp` 不实时切到 0xFA teaching/master，也不依赖物理示教按钮；需要用松灵物理示教按钮时切换到保留 `linked_teaching` 的分支，或显式设置 `LEADER_MANUAL_CONTROL_MODE=linked_teaching`。
 - 若报 "did not report enabled state"：主臂没上电/没进 0xFC 从动模式，或只在移动时发帧 → 保留 `--teleop.allow_missing_ctrl_mode_on_connect=true`，并在超时窗口内推动主臂，必要时 `--teleop.enable_timeout_s=10`。
 - 退出：`Ctrl-C`。
 
-`piperx_leader`/`piperx_follower` 与普通 `piper_leader`/`piper_follower` 的区别仅在重力补偿默认 tx_ratio（1.0 vs 0.2）。**PiPER-X 一律用 `piperx_*`。**
+`piperx_leader`/`piperx_follower` 与普通 `piper_leader`/`piper_follower` 都默认使用 `gravity_comp_tx_ratio=1.0`。**PiPER-X 一律用 `piperx_*`。**
 
 ---
 
@@ -114,7 +115,8 @@ lerobot-human-inloop-record \
   --teleop.port=can_leader \
   --teleop.id=my_piperx_leader \
   --teleop.require_calibration=false \
-  --teleop.manual_control=false \
+  --teleop.manual_control=true \
+  --teleop.manual_control_mode=gravity_comp \
   --teleop.allow_missing_ctrl_mode_on_connect=true \
   --teleop.first_action_timeout_s=60 \
   --dataset.repo_id=fmc3/pickup_round1 \
@@ -181,7 +183,8 @@ PYTHONPATH=src /home/phl/miniconda3/envs/evo-rl/bin/python -m lerobot.scripts.le
   --teleop.port=can_leader \
   --teleop.id=my_piperx_leader \
   --teleop.require_calibration=false \
-  --teleop.manual_control=false \
+  --teleop.manual_control=true \
+  --teleop.manual_control_mode=gravity_comp \
   --teleop.allow_missing_ctrl_mode_on_connect=true \
   --teleop.first_action_timeout_s=60 \
   --dataset.repo_id=fmc3/pickup_round1_300 \
@@ -569,7 +572,7 @@ lerobot-human-inloop-record \
   --teleop.type=piperx_leader --teleop.port=can_leader --teleop.id=my_piperx_leader \
   --teleop.require_calibration=false --teleop.manual_control=false \
   --teleop.command_high_follow=true \
-  --teleop.manual_control_mode=linked_teaching \
+  --teleop.manual_control_mode=gravity_comp \
   --teleop.allow_missing_ctrl_mode_on_connect=true --teleop.first_action_timeout_s=60 \
   --policy.path=/home/phl/workspace/fmc3-robotlab/outputs/train/piperx_acp_round1/checkpoints/last/pretrained_model \
   --policy.device=cuda \
@@ -591,24 +594,24 @@ lerobot-human-inloop-record \
 
 ```bash
 LEADER_COMMAND_HIGH_FOLLOW=true \
-LEADER_MANUAL_CONTROL_MODE=linked_teaching \
+LEADER_MANUAL_CONTROL_MODE=gravity_comp \
 ./piper_x_runs/07_rollout_round2_hil.sh
 ```
 
 人在环路现场使用流程：
 
 1. 启动前确认两条臂都上电、CAN 都是 UP、前臂/后臂都在 0xFC follower/motion-output 角色；前臂和后臂的物理示教绿灯都应熄灭。
-2. 脚本启动后先看日志，必须出现 `policy_sync_to_teleop=true`、`command_high_follow=true`、`manual_control_mode=linked_teaching`。
+2. 脚本启动后先看日志，必须出现 `policy_sync_to_teleop=true`、`command_high_follow=true`、`manual_control_mode=gravity_comp`。
 3. 策略阶段不要按物理示教按钮。此时 policy 动作会同时发给 `can_follower` 前臂和 `can_leader` 后臂，后臂应跟着前臂同步动。
-4. 需要人工接管时，先扶住后臂，按键盘 `i`，再按后臂/can_leader 腕部物理示教按钮让绿灯亮；软件会读取后臂 `GetArmJointMsgs()` 并转发给前臂。
-5. 接管纠错完成后，先让两臂姿态稳定，再关掉后臂物理示教绿灯，最后按键盘 `i` 交还给 policy。
+4. 需要人工接管时，先扶住后臂，再按键盘 `i`；软件会启动本地 MIT 重力补偿、读取后臂 `GetArmJointMsgs()` 并转发给前臂。
+5. 接管纠错完成后，先让两臂姿态稳定，再按键盘 `i` 交还给 policy。
 6. 每集结束用 `s` 标成功并保存，或用 `f` 标失败并保存；脚本会用 `failure_reset_duration_s=10` 慢速回到 reset pose。
 
 常见现场坑：
 
 - 前臂/can_follower 的物理示教按钮不要按。若日志出现 `[can_follower] arm is in master/teaching role`，说明前臂进了 master/teaching 角色；代码已发 0xFC，但通常需要给前臂断电重上电后再跑。
 - 如果策略阶段后臂不跟着动，先确认后臂物理示教绿灯是灭的，再确认启动日志里是 `command_high_follow=true`。
-- 如果 shell 里残留过 `LEADER_MANUAL_CONTROL_MODE=gravity_comp` 或 `LEADER_COMMAND_HIGH_FOLLOW=false`，用上面的推荐启动命令强制覆盖。
+- 如果 shell 里残留过 `LEADER_MANUAL_CONTROL_MODE=linked_teaching` 或 `LEADER_COMMAND_HIGH_FOLLOW=false`，用上面的推荐启动命令强制覆盖。
 
 挂策略 rollout 比纯人工采集多三个必填项，缺一个就报错：
 
@@ -618,7 +621,7 @@ LEADER_MANUAL_CONTROL_MODE=linked_teaching \
 2. **`--acp_inference.enable=true`（正优势条件化）**：推理时给任务追加 `\nAdvantage: positive`（和训练同一个 `build_acp_tagged_task`），让策略按"正优势"的好行为执行。不开则用未打标签的平均行为。可选 `--acp_inference.use_cfg=true --acp_inference.cfg_beta=2.0` 用 classifier-free guidance 放大正条件（多跑一遍前向）。
 3. **`--policy.device=cuda`**：显式指定推理设备。
 
-PiPER/PiPER-X 要求策略阶段主臂和从臂都在 0xFC follower/motion-output 模式。HIL policy rollout 里保持 `--policy_sync_to_teleop=true --teleop.command_high_follow=true`：同一帧策略动作同时发给从臂和主臂，开局到起始位、集间 reset pose 都会让两臂各自从当前姿态平滑回到同一个目标位。`--failure_reset_duration_s=10` 控制这两个回位动作的耗时。`--teleop.manual_control=false` 表示策略阶段主臂作为运动输出臂接收外部命令；此时后臂物理示教灯必须灭，否则会拒收/忽略策略输出。`--intervention_manual_control=true --teleop.manual_control_mode=linked_teaching` 表示按 `i` 人工接管时采用松灵推荐的“联动示教模式从臂接管”：后臂仍保持 0xFC 从臂身份，不发 MIT 力矩、不切 0xFA，操作者按后臂物理示教按钮后，软件从 `GetArmJointMsgs()` 读取后臂真实关节角并转发给前臂。不要在 HIL 中实时切 `manual_control_mode=teaching`/0xFA。
+PiPER/PiPER-X 要求策略阶段主臂和从臂都在 0xFC follower/motion-output 模式。HIL policy rollout 里保持 `--policy_sync_to_teleop=true --teleop.command_high_follow=true`：同一帧策略动作同时发给从臂和主臂，开局到起始位、集间 reset pose 都会让两臂各自从当前姿态平滑回到同一个目标位。`--failure_reset_duration_s=10` 控制这两个回位动作的耗时。`--teleop.manual_control=false` 表示策略阶段主臂作为运动输出臂接收外部命令；此时后臂物理示教灯必须灭，否则会拒收/忽略策略输出。`--intervention_manual_control=true --teleop.manual_control_mode=gravity_comp` 表示按 `i` 人工接管时采用 Evo-RL 一样的软件侧 MIT 重力补偿：后臂不切 0xFA，软件从 `GetArmJointMsgs()` 读取后臂真实关节角并转发给前臂。不要在 HIL 中实时切 `manual_control_mode=teaching`/0xFA。
 
 > ⚠️ 若策略**不是**带 `--rename_map` 训练的（即策略输入键本就和机器人相机同名），则**不要**加 `--dataset.rename_map`，否则又会对不上。
 
@@ -674,7 +677,7 @@ PYTHONPATH=$PYTHONPATH /home/phl/miniconda3/envs/evo-rl/bin/python -m lerobot.sc
   --teleop.require_calibration=false \
   --teleop.manual_control=false \
   --teleop.command_high_follow=true \
-  --teleop.manual_control_mode=linked_teaching \
+  --teleop.manual_control_mode=gravity_comp \
   --teleop.allow_missing_ctrl_mode_on_connect=true \
   --teleop.first_action_timeout_s=60 \
   --dataset.repo_id=fmc3/eval_pickup_round2_openpi_hil \

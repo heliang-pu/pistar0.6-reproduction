@@ -479,7 +479,7 @@ def test_piper_require_calibration_false_ignores_loaded_calibration_for_one_to_o
 
 
 def test_piper_gravity_comp_defaults_are_model_specific():
-    assert PiperLeaderConfig(port="can1").gravity_comp_tx_ratio == (0.2, 0.2, 0.2, 0.2, 0.2, 0.2)
+    assert PiperLeaderConfig(port="can1").gravity_comp_tx_ratio == (1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
     assert PiperXLeaderConfig(port="can1").gravity_comp_tx_ratio == (1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
 
 
@@ -795,6 +795,40 @@ def test_piper_leader_linked_teaching_manual_control_keeps_follower_role(monkeyp
         assert action["joint_2.pos"] == 21.0
     finally:
         teleop.disconnect()
+
+
+def test_bi_piperx_leader_preserves_manual_control_modes_and_gravity_settings(monkeypatch):
+    patch_fake_sdk(monkeypatch)
+
+    teleop = BiPiperXLeader(
+        BiPiperXLeaderConfig(
+            left_arm_config=PiperXLeaderConfigBase(
+                port="can1",
+                manual_control_mode="linked_teaching",
+                gravity_comp_ramp_s=0.3,
+                allow_missing_ctrl_mode_on_connect=True,
+                first_action_timeout_s=60.0,
+            ),
+            right_arm_config=PiperXLeaderConfigBase(
+                port="can3",
+                manual_control_mode="gravity_comp",
+                gravity_comp_ramp_s=0.5,
+                allow_missing_ctrl_mode_on_connect=True,
+                first_action_timeout_s=70.0,
+            ),
+            process_isolation=False,
+        )
+    )
+
+    assert teleop.left_arm.config.manual_control_mode == "linked_teaching"
+    assert teleop.left_arm.config.gravity_comp_ramp_s == 0.3
+    assert teleop.left_arm.config.allow_missing_ctrl_mode_on_connect is True
+    assert teleop.left_arm.config.first_action_timeout_s == 60.0
+
+    assert teleop.right_arm.config.manual_control_mode == "gravity_comp"
+    assert teleop.right_arm.config.gravity_comp_ramp_s == 0.5
+    assert teleop.right_arm.config.allow_missing_ctrl_mode_on_connect is True
+    assert teleop.right_arm.config.first_action_timeout_s == 70.0
 
 
 def test_piper_leader_send_feedback_refreshes_teaching_output_role(monkeypatch):

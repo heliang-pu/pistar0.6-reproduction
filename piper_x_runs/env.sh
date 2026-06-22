@@ -8,8 +8,10 @@
 source /home/phl/miniconda3/etc/profile.d/conda.sh
 conda activate evo-rl
 
-# --- Evo-RL 路径 / Python 入口 ---
-export EVO_RL_ROOT="${EVO_RL_ROOT:-/home/phl/workspace/Evo-RL}"
+# --- 当前仓库路径 / Python 入口 ---
+_PIPER_X_RUNS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_DEFAULT_EVO_RL_ROOT="$(cd "$_PIPER_X_RUNS_DIR/.." && pwd)"
+export EVO_RL_ROOT="${EVO_RL_ROOT:-$_DEFAULT_EVO_RL_ROOT}"
 export PYTHON_BIN="${PYTHON_BIN:-/home/phl/miniconda3/envs/evo-rl/bin/python}"
 export PATH="/home/phl/miniconda3/envs/evo-rl/bin:$PATH"
 export PYTHONPATH="$EVO_RL_ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
@@ -102,19 +104,19 @@ export HIL_RESET_DURATION_S="${HIL_RESET_DURATION_S:-10}"
 # policy rollout 时保持 false:主臂作为 0xFC 运动输出臂同步策略。
 export LEADER_MANUAL_CONTROL="${LEADER_MANUAL_CONTROL:-false}"
 # 策略阶段后臂要像从臂一样高速跟随 policy,否则主臂会锁住不动。
-# 接管时仍用 linked_teaching + 物理示教按钮;不要在策略阶段打开示教绿灯。
+# 接管时默认用软件侧 MIT 重力补偿;不要在策略阶段打开示教绿灯。
 export LEADER_COMMAND_HIGH_FOLLOW="${LEADER_COMMAND_HIGH_FOLLOW:-true}"
-# 按 i 人工接管时默认走松灵推荐的"联动示教模式从臂接管":后臂保持 0xFC 从臂身份,
-# 人按后臂物理示教按钮进入底层自带重补,软件读 GetArmJointMsgs() 转发给前臂。
+# 按 i 人工接管时默认走 Evo-RL 一样的软件侧重力补偿:后臂启动本地 MIT 重补,
+# 软件读 GetArmJointMsgs() 转发给前臂。
 export LEADER_INTERVENTION_MANUAL_CONTROL="${LEADER_INTERVENTION_MANUAL_CONTROL:-true}"
 # 仅当 LEADER_INTERVENTION_MANUAL_CONTROL=true 时生效:
-# linked_teaching=从臂身份+物理示教按钮(推荐);gravity_comp=本地 MIT 重补;teaching=切 0xFA(不适合 HIL 实时切换)。
-export LEADER_MANUAL_CONTROL_MODE="${LEADER_MANUAL_CONTROL_MODE:-linked_teaching}"
+# gravity_comp=本地 MIT 重补;linked_teaching=从臂身份+物理示教按钮;teaching=切 0xFA(不适合 HIL 实时切换)。
+export LEADER_MANUAL_CONTROL_MODE="${LEADER_MANUAL_CONTROL_MODE:-gravity_comp}"
 # HIL MIT 重力补偿参数。仅 LEADER_MANUAL_CONTROL_MODE=gravity_comp 时生效。
-# 上游 piperx_leader 是 1.0/8.0,但你这套 HIL 直接 1.0 且无 ramp 会激振。
-# 现场默认用中间档;仍下沉再小步提高 HIL_GRAV_TX_RATIO(0.60→0.75→0.90),发飘/前后晃就回调。
-export HIL_GRAV_TX_RATIO="${HIL_GRAV_TX_RATIO:-0.60}"
-export HIL_GRAV_TORQUE_LIMIT="${HIL_GRAV_TORQUE_LIMIT:-8.0}"
-export HIL_GRAV_RAMP_S="${HIL_GRAV_RAMP_S:-0.3}"
+# 留空=不覆盖 piperx_leader 的 Evo-RL 默认值:tx_ratio=1.0,torque_limit=8.0。
+# 需要现场降档时再显式设 HIL_GRAV_TX_RATIO。
+export HIL_GRAV_TX_RATIO="${HIL_GRAV_TX_RATIO:-}"
+export HIL_GRAV_TORQUE_LIMIT="${HIL_GRAV_TORQUE_LIMIT:-}"
+export HIL_GRAV_RAMP_S="${HIL_GRAV_RAMP_S:-}"
 export LEADER_ENABLE_TIMEOUT_S="${LEADER_ENABLE_TIMEOUT_S:-10}"   # 使能等待秒数(默认3太短,放宽到10)
 # ==============================================================================

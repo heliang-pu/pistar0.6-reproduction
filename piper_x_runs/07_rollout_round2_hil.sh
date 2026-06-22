@@ -76,12 +76,12 @@ fi
 if [ "${LEADER_INTERVENTION_MANUAL_CONTROL:-true}" = "true" ] && [ "${LEADER_MANUAL_CONTROL_MODE:-gravity_comp}" = "teaching" ]; then
   echo "!!! 不支持在 HIL 中实时切到 teaching/0xFA。"
   echo "    PiPER master/teaching 模式不能稳定接收外部控制,且常需要断电重上电才切回 0xFC。"
-  echo "    请使用默认 linked_teaching,或设 LEADER_INTERVENTION_MANUAL_CONTROL=false 只读主臂动作。"
+  echo "    请使用默认 gravity_comp,或设 LEADER_INTERVENTION_MANUAL_CONTROL=false 只读主臂动作。"
   exit 1
 fi
 
 GRAV_ARGS=()
-if [ "${LEADER_MANUAL_CONTROL_MODE:-linked_teaching}" = "gravity_comp" ]; then
+if [ "${LEADER_MANUAL_CONTROL_MODE:-gravity_comp}" = "gravity_comp" ]; then
   if [ -n "${HIL_GRAV_TX_RATIO:-}" ]; then
     GRAV_ARGS+=( --teleop.gravity_comp_tx_ratio="[$HIL_GRAV_TX_RATIO,$HIL_GRAV_TX_RATIO,$HIL_GRAV_TX_RATIO,$HIL_GRAV_TX_RATIO,$HIL_GRAV_TX_RATIO,$HIL_GRAV_TX_RATIO]" )
   elif [ -n "${GRAV_TX_RATIO:-}" ]; then
@@ -97,10 +97,10 @@ echo ">>> 策略:      $POLICY_PATH"
 echo ">>> 相机改名:  $ROLLOUT_RENAME_MAP"
 echo ">>> ACP 推理:  enable=$ACP_INFER_ENABLE use_cfg=$ACP_INFER_USE_CFG cfg_beta=$ACP_INFER_CFG_BETA"
 echo ">>> 主从同步:  policy_sync_to_teleop=$POLICY_SYNC_TO_TELEOP  leader_manual_control=${LEADER_MANUAL_CONTROL:-false}  command_high_follow=${LEADER_COMMAND_HIGH_FOLLOW:-true}(true=策略阶段主臂高速跟随)"
-echo ">>> 人工接管:  intervention_manual_control=${LEADER_INTERVENTION_MANUAL_CONTROL:-true}  manual_control_mode=${LEADER_MANUAL_CONTROL_MODE:-linked_teaching}"
-if [ "${LEADER_INTERVENTION_MANUAL_CONTROL:-true}" = "true" ] && [ "${LEADER_MANUAL_CONTROL_MODE:-linked_teaching}" = "gravity_comp" ]; then
+echo ">>> 人工接管:  intervention_manual_control=${LEADER_INTERVENTION_MANUAL_CONTROL:-true}  manual_control_mode=${LEADER_MANUAL_CONTROL_MODE:-gravity_comp}"
+if [ "${LEADER_INTERVENTION_MANUAL_CONTROL:-true}" = "true" ] && [ "${LEADER_MANUAL_CONTROL_MODE:-gravity_comp}" = "gravity_comp" ]; then
   echo ">>> 接管重补:  ${GRAV_ARGS[*]:-默认}"
-elif [ "${LEADER_INTERVENTION_MANUAL_CONTROL:-true}" = "true" ] && [ "${LEADER_MANUAL_CONTROL_MODE:-linked_teaching}" = "linked_teaching" ]; then
+elif [ "${LEADER_INTERVENTION_MANUAL_CONTROL:-true}" = "true" ] && [ "${LEADER_MANUAL_CONTROL_MODE:-gravity_comp}" = "linked_teaching" ]; then
   echo ">>> 接管模式:  linked_teaching (后臂保持 0xFC;按后臂物理示教按钮后读取 GetArmJointMsgs 转发)"
 else
   echo ">>> 接管模式:  teleop-like (主臂保持 0xFC, 只读取动作)"
@@ -121,7 +121,7 @@ echo ">>> 采到:      $ROLLOUT_HF_REPO  ($ROLLOUT_DATASET_ROOT)  条数=$ROLLOU
   --teleop.require_calibration=false \
   --teleop.manual_control="${LEADER_MANUAL_CONTROL:-false}" \
   --teleop.command_high_follow="${LEADER_COMMAND_HIGH_FOLLOW:-true}" \
-  --teleop.manual_control_mode="${LEADER_MANUAL_CONTROL_MODE:-linked_teaching}" \
+  --teleop.manual_control_mode="${LEADER_MANUAL_CONTROL_MODE:-gravity_comp}" \
   --teleop.enable_timeout_s="${LEADER_ENABLE_TIMEOUT_S:-10}" \
   --teleop.allow_missing_ctrl_mode_on_connect=true \
   --teleop.first_action_timeout_s=60 \

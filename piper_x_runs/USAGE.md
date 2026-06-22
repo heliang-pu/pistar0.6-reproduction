@@ -26,13 +26,13 @@ ip -br link show can_leader can_follower
 ## 第 1 步:先验证遥操(不录数据,必须先过这关)⭐
 
 ```bash
-bash /home/phl/workspace/Evo-RL/piper_x_runs/01_verify_teleop.sh
+bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/01_verify_teleop.sh
 ```
 
-- 手扶主臂,看从臂是否实时跟随；这一步验证主臂作为输入能被读取,不代表策略阶段主臂已能作为 0xFC 输出臂跟随策略。
+- 手扶主臂,看从臂是否实时跟随；这个重力补偿分支会在遥操启动时打开软件侧 `gravity_comp`。
 - 跟随正常 → `Ctrl-C` 退出,进第 2 步。
 - **若报 `Piper leader did not report enabled state` / `Failed to switch ... manual-control`**(你之前就卡在这)→ 见文末「主臂未使能」排查。**这关不过,采的数据是无效的。**
-- HIL 现在默认是松灵推荐的 `linked_teaching`:策略阶段后臂跟随 policy，此时后臂物理示教灯必须灭；按 `i` 后再按后臂物理示教按钮接管，软件读 `GetArmJointMsgs()` 转发给前臂，不发 MIT 重补力矩。
+- 所有 `piper_x_runs` 遥操入口现在默认走 Evo-RL 一样的软件侧 `gravity_comp`:纯遥操/纯采集启动即重补；policy HIL 则策略阶段后臂跟随 policy,按 `i` 后启动本地 MIT 重力补偿接管。
 
 ---
 
@@ -42,7 +42,7 @@ bash /home/phl/workspace/Evo-RL/piper_x_runs/01_verify_teleop.sh
 2. 跑:
 
 ```bash
-bash /home/phl/workspace/Evo-RL/piper_x_runs/02_collect_data.sh
+bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/02_collect_data.sh
 ```
 
 录制热键:
@@ -61,7 +61,7 @@ bash /home/phl/workspace/Evo-RL/piper_x_runs/02_collect_data.sh
 采完质检:
 
 ```bash
-bash /home/phl/workspace/Evo-RL/piper_x_runs/03_dataset_report.sh
+bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/03_dataset_report.sh
 ```
 看:条数、每条长度、成功率、特征 schema 是否含 `complementary_info.*` 和 `episode_success`。
 
@@ -72,13 +72,13 @@ bash /home/phl/workspace/Evo-RL/piper_x_runs/03_dataset_report.sh
 先跑 200 step 冒烟训练,确认数据、模型路径、显存都没问题:
 
 ```bash
-bash /home/phl/workspace/Evo-RL/piper_x_runs/04_value_train_bench_full.sh
+bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/04_value_train_bench_full.sh
 ```
 
 冒烟训练通过后,跑正式 value 训练:
 
 ```bash
-bash /home/phl/workspace/Evo-RL/piper_x_runs/05_value_train_full.sh
+bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/05_value_train_full.sh
 ```
 
 这两个脚本都从 [`env.sh`](./env.sh) 读取配置:
@@ -170,8 +170,8 @@ lerobot-train \
 
 **③ `FileExistsError: ... 数据集目录已存在`**:换 `env.sh` 里的 `DATASET_ROOT`/`HF_REPO` 名,或删掉旧目录。
 
-**④ 按 `i` 后主臂下垂/扶不住**:默认 `linked_teaching` 需要按后臂物理示教按钮；只有显式改成 `LEADER_MANUAL_CONTROL_MODE=gravity_comp` 时，才调 `GRAV_TX_RATIO` / `GRAV_TORQUE_LIMIT`。
+**④ 按 `i` 后主臂下垂/扶不住**:默认 `gravity_comp` 会走软件侧 MIT 重补；调 `HIL_GRAV_TX_RATIO` / `HIL_GRAV_TORQUE_LIMIT` / `HIL_GRAV_RAMP_S`。想用物理示教按钮时显式设 `LEADER_MANUAL_CONTROL_MODE=linked_teaching`。
 
-**⑤ 策略阶段主臂不跟着动**:确认后臂物理示教灯是灭的，并且启动输出里有 `command_high_follow=true`。绿灯只在按 `i` 接管后打开。
+**⑤ 策略阶段主臂不跟着动**:确认后臂物理示教灯是灭的，并且启动输出里有 `command_high_follow=true`。这个重力补偿分支默认不依赖物理示教按钮接管。
 
 **⑥ LFS / piper_x URDF**:已用 AgileX 官方惯性绕过,无需 `git lfs pull`(上游配额封锁,拉不动也没关系)。

@@ -73,7 +73,7 @@ if [ "${POLICY_SYNC_TO_TELEOP:-true}" != "true" ]; then
   POLICY_SYNC_TO_TELEOP=true
 fi
 
-if [ "${LEADER_INTERVENTION_MANUAL_CONTROL:-true}" = "true" ] && [ "${LEADER_MANUAL_CONTROL_MODE:-gravity_comp}" = "teaching" ]; then
+if [ "${LEADER_INTERVENTION_MANUAL_CONTROL:-true}" = "true" ] && [ "${LEADER_MANUAL_CONTROL_MODE:-linked_teaching}" = "teaching" ]; then
   echo "!!! 不支持在 HIL 中实时切到 teaching/0xFA。"
   echo "    PiPER master/teaching 模式不能稳定接收外部控制,且常需要断电重上电才切回 0xFC。"
   echo "    请使用默认 linked_teaching,或设 LEADER_INTERVENTION_MANUAL_CONTROL=false 只读主臂动作。"

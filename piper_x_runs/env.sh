@@ -8,8 +8,10 @@
 source /home/phl/miniconda3/etc/profile.d/conda.sh
 conda activate evo-rl
 
-# --- Evo-RL 路径 / Python 入口 ---
-export EVO_RL_ROOT="${EVO_RL_ROOT:-/home/phl/workspace/Evo-RL}"
+# --- 当前仓库路径 / Python 入口 ---
+_PIPER_X_RUNS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_DEFAULT_EVO_RL_ROOT="$(cd "$_PIPER_X_RUNS_DIR/.." && pwd)"
+export EVO_RL_ROOT="${EVO_RL_ROOT:-$_DEFAULT_EVO_RL_ROOT}"
 export PYTHON_BIN="${PYTHON_BIN:-/home/phl/miniconda3/envs/evo-rl/bin/python}"
 export PATH="/home/phl/miniconda3/envs/evo-rl/bin:$PATH"
 export PYTHONPATH="$EVO_RL_ROOT/src${PYTHONPATH:+:$PYTHONPATH}"

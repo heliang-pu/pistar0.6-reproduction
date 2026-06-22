@@ -26,7 +26,7 @@ ip -br link show can_leader can_follower
 ## 第 1 步:先验证遥操(不录数据,必须先过这关)⭐
 
 ```bash
-bash /home/phl/workspace/Evo-RL/piper_x_runs/01_verify_teleop.sh
+bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/01_verify_teleop.sh
 ```
 
 - 手扶主臂,看从臂是否实时跟随；这一步验证主臂作为输入能被读取,不代表策略阶段主臂已能作为 0xFC 输出臂跟随策略。
@@ -42,7 +42,7 @@ bash /home/phl/workspace/Evo-RL/piper_x_runs/01_verify_teleop.sh
 2. 跑:
 
 ```bash
-bash /home/phl/workspace/Evo-RL/piper_x_runs/02_collect_data.sh
+bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/02_collect_data.sh
 ```
 
 录制热键:
@@ -61,7 +61,7 @@ bash /home/phl/workspace/Evo-RL/piper_x_runs/02_collect_data.sh
 采完质检:
 
 ```bash
-bash /home/phl/workspace/Evo-RL/piper_x_runs/03_dataset_report.sh
+bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/03_dataset_report.sh
 ```
 看:条数、每条长度、成功率、特征 schema 是否含 `complementary_info.*` 和 `episode_success`。
 
@@ -72,13 +72,13 @@ bash /home/phl/workspace/Evo-RL/piper_x_runs/03_dataset_report.sh
 先跑 200 step 冒烟训练,确认数据、模型路径、显存都没问题:
 
 ```bash
-bash /home/phl/workspace/Evo-RL/piper_x_runs/04_value_train_bench_full.sh
+bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/04_value_train_bench_full.sh
 ```
 
 冒烟训练通过后,跑正式 value 训练:
 
 ```bash
-bash /home/phl/workspace/Evo-RL/piper_x_runs/05_value_train_full.sh
+bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/05_value_train_full.sh
 ```
 
 这两个脚本都从 [`env.sh`](./env.sh) 读取配置:

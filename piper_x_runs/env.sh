@@ -66,6 +66,16 @@ export VALUE_LOG_FREQ=20
 export VALUE_BENCH_OUTPUT_DIR="outputs/value_train/pickup_round1_300_pistar06_bench_full"
 export VALUE_OUTPUT_DIR="outputs/value_train/pickup_round1_300_pistar06_full"
 
+# --- replay(第 4 步)---
+export REPLAY_EPISODE="${REPLAY_EPISODE:-0}"        # 回放哪条 episode(默认 0)
+
+# --- 价值推理回写(第 6 步)---
+export VALUE_INFER_TAG="${VALUE_INFER_TAG:-round1}"                  # 列名后缀,和训练轮次一致
+export VALUE_INFER_CHECKPOINT_PATH="${VALUE_INFER_CHECKPOINT_PATH:-}" # 留空=自动用 VALUE_OUTPUT_DIR/checkpoints
+export VALUE_INFER_BATCH_SIZE="${VALUE_INFER_BATCH_SIZE:-64}"
+export VALUE_INFER_N_STEP="${VALUE_INFER_N_STEP:-50}"
+export VALUE_INFER_POSITIVE_RATIO="${VALUE_INFER_POSITIVE_RATIO:-0.3}"
+
 # --- 主臂重力补偿调参(★主臂手松后往下掉/扶不住时调这里★)---
 # URDF 是"无夹爪"版,比真臂轻 → 多半需要 tx_ratio>1。留空=用默认。
 # 调法:先升 TX_RATIO(1.0→1.15→1.3…),手感发飘/上漂就回调;

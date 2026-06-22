@@ -3,8 +3,8 @@
 > 面向你这台机器:`evo-rl` 环境、PiPER-X 单臂主从、CAN `can_leader`/`can_follower`、双 RealSense(top `420222072816` + left_wrist `347522071712`)。
 > 改参数集中在 [`env.sh`](./env.sh),脚本直接 `bash` 跑。
 
-整条闭环:**采集 → 训价值 → 价值推理 → 训策略(ACP)→ 部署采下一轮 → 循环变强**。
-明天先把 **第 0~1 步(遥操+采集)** 跑通即可,后面 2~5 步是把数据变成更强策略。
+整条闭环:**采集 → 回放质检 → 训价值 → 价值推理 → 训策略(ACP)→ 部署采下一轮 → 循环变强**。
+先把 **第 0~2 步(遥操+采集+回放)** 跑通即可,后面步骤是把数据变成更强策略。
 
 ---
 
@@ -67,15 +67,21 @@ bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/03_dataset_report.sh
 
 ---
 
-## 第 3 步:训练价值函数(需要 GPU)
+## 第 3 步(可选):回放质检
 
-先跑 200 step 冒烟训练,确认数据、模型路径、显存都没问题:
+在机械臂上回放某条 episode,目测动作轨迹是否合理:
 
 ```bash
-bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/04_value_train_bench_full.sh
+# 默认回放 episode 0
+bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/04_replay.sh
+
+# 指定 episode
+REPLAY_EPISODE=5 bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/04_replay.sh
 ```
 
-冒烟训练通过后,跑正式 value 训练:
+---
+
+## 第 4 步:训练价值函数(需要 GPU)
 
 ```bash
 bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/05_value_train_full.sh
@@ -99,7 +105,21 @@ bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/05_value_train_full.sh
 
 ---
 
-## 第 4 步:价值推理(把 value/advantage/indicator 写回数据集)
+## 第 5 步:价值推理(把 value/advantage/indicator 写回数据集)
+
+> ⚠️ 原地修改 parquet,跑前先备份数据集。在 `env.sh` 设好 `VALUE_INFER_TAG`(默认 `round1`)后:
+
+```bash
+bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/06_value_infer.sh
+```
+
+或手动指定 TAG：
+
+```bash
+VALUE_INFER_TAG=round1 bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/06_value_infer.sh
+```
+
+等价的手动命令(原 USAGE 内容，供参考)：
 
 ```bash
 lerobot-value-infer \
@@ -123,7 +143,7 @@ lerobot-value-infer \
 
 ---
 
-## 第 5 步:训练优势条件化策略(ACP,需要 GPU)
+## 第 6 步:训练优势条件化策略(ACP,需要 GPU)
 
 策略**必须支持文本/task 输入**(如 smolvla、pi05)。若没装对应 extra:`pip install -e ".[smolvla]"`。
 
@@ -149,7 +169,7 @@ lerobot-train \
 
 ---
 
-## 第 6 步:闭环部署 + 采下一轮
+## 第 7 步:闭环部署 + 采下一轮
 
 用训好的策略人在回路部署,采新数据(`--policy.path` 指向 `outputs/train/policy_r1` 的 checkpoint),换个新的 `DATASET_ROOT`/`HF_REPO`,然后:
 - 合并多轮:`lerobot-edit-dataset --repo_id=<合并名> --operation.type=merge --operation.repo_ids="['轮1','轮2']"`

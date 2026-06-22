@@ -1,6 +1,6 @@
 # Pi*0.6（pistar06）+ ACP 全流程操作文档 — 松灵 PiPER-X 单臂主从臂
 
-本文档给出在 **AgileX（松灵）PiPER-X 单臂、主臂(leader)+从臂(follower) 遥操作** 硬件上，跑通 Evo-RL 离线 RL 闭环的完整命令。算法核心是 **Pi\*0.6 价值函数（`pistar06`）** + **Advantage-Conditioned Policy（ACP）**。
+本文档给出在 **AgileX（松灵）PiPER-X 单臂、主臂(leader)+从臂(follower) 遥操作** 硬件上，跑通 FMC3-RobotLab 离线 RL 闭环的完整命令。算法核心是 **Pi\*0.6 价值函数（`pistar06`）** + **Advantage-Conditioned Policy（ACP）**。
 
 文中所有 CLI 参数均已逐条对照源码核验（每个 flag 都真实存在、嵌套正确）。命令里出现的占位值（数据集名、路径、相机序列号、checkpoint 路径）请按你的实际情况替换，但 **flag 本身不要改**。
 
@@ -12,12 +12,25 @@
 ## 0. 整体闭环
 
 ```
-①采集 ──► ②value训练 ──► ③value推理(回写列) ──► ④ACP策略训练 ──► ⑤部署rollout采下一轮 ──► 合并 ──► 回到①
-lerobot-human-     lerobot-       lerobot-              lerobot-train          lerobot-human-
-inloop-record      value-train    value-infer          --acp.enable=true      inloop-record
-                   (pistar06)     (写 value/advantage/                        --policy.path=...
-                                   acp_indicator 列)
+①采集 ──► ②回放质检 ──► ③value训练 ──► ④value推理(回写列) ──► ⑤ACP策略训练 ──► ⑥部署rollout采下一轮 ──► 合并 ──► 回到①
+lerobot-human-  lerobot-      lerobot-       lerobot-              lerobot-train          lerobot-human-
+inloop-record   replay        value-train    value-infer          --acp.enable=true      inloop-record
+(02_collect)    (04_replay)   (05_value)     (06_value_infer)     (手动命令)              (07_rollout)
+                可选,目测                    写 value/advantage/
+                动作质量                     acp_indicator 列
 ```
+
+现成脚本（均在 `piper_x_runs/`，配置集中在 `env.sh`）：
+
+| 脚本 | 步骤 | 说明 |
+|------|------|------|
+| `01_verify_teleop.sh` | 0.2 | 遥操自检，确认主从跟随 |
+| `02_collect_data.sh` | 1 | 人工采集带 s/f 标签 |
+| `03_dataset_report.sh` | 1 后 | 数据质检 |
+| `04_replay.sh` | 2（可选）| 在机械臂上回放 episode，目测动作 |
+| `05_value_train_full.sh` | 3 | Pi*0.6 价值函数正式训练 |
+| `06_value_infer.sh` | 4 | 价值推理，回写 value/advantage/indicator 列 |
+| `07_rollout_round2_hil.sh` | 6 | 挂 ACP 策略再采一轮 + 物理示教按钮接管 |
 
 数据流的关键：
 
@@ -223,6 +236,37 @@ observation.images.left_wrist: dtype=video, shape=[480, 640, 3]
 ```
 
 如果 report 入口报循环 import，确认 `src/lerobot/configs/__init__.py` 使用惰性导出 `PreTrainedConfig`；本仓库已修过该问题，并有回归测试 `tests/test_config_imports.py`。
+
+---
+
+## 1.2 回放质检（`lerobot-replay`，可选）
+
+采集后可以把某条 episode 直接在机械臂上回放，目测动作轨迹是否合理，再决定要不要留这条数据。
+
+```bash
+# 回放 episode 0（默认）
+bash piper_x_runs/04_replay.sh
+
+# 回放指定 episode
+REPLAY_EPISODE=5 bash piper_x_runs/04_replay.sh
+```
+
+或直接跑命令：
+
+```bash
+lerobot-replay \
+  --robot.type=piperx_follower \
+  --robot.port=can_follower \
+  --robot.id=my_piperx_follower \
+  --robot.require_calibration=false \
+  --robot.speed_ratio=20 \
+  --dataset.repo_id=fmc3/pickup_round1 \
+  --dataset.root=/home/phl/workspace/dataset/Robot/piperx/pickup_round1 \
+  --dataset.episode=0 \
+  --dataset.fps=30
+```
+
+注意：回放时从臂会按录制时的动作运动，确保周围安全，手不要放在机械臂行程内。
 
 ---
 
@@ -455,6 +499,18 @@ outputs/value_train/pickup_round1_300_pistar06_full/value_train_config.json
 把训练好的价值函数跑回数据集，**就地写入**三列。开 `--acp.enable=true` 才会算并写 advantage / 二值指示列。
 
 > ⚠️ **列名不会自动加 TAG！** 三个 `--acp.*_field` 的默认值是 `complementary_info.value` / `.advantage` / `.acp_indicator`（无后缀）。要得到带轮次后缀（如 `_round1`）的列，**必须显式覆盖**这三个 flag。下游策略训练要用同一个列名，所以这里定的名字一定要记住。
+
+> ⚠️ **原地改 parquet，跑前先备份数据集。**
+
+现成脚本（TAG / checkpoint 路径等在 `env.sh` 的 `VALUE_INFER_*` 段设置）：
+
+```bash
+bash piper_x_runs/06_value_infer.sh
+# 或指定 TAG：
+VALUE_INFER_TAG=round1 bash piper_x_runs/06_value_infer.sh
+```
+
+或手动跑：
 
 ```bash
 lerobot-value-infer \

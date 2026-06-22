@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 第 6 步:价值推理回写 —— 把 value/advantage/acp_indicator 三列写回数据集。
-# ⚠️  原地修改 parquet,跑前先备份数据集。
+# 自动备份数据集后再原地修改 parquet。
 # TAG(如 round1)用于列名后缀,和第 5 步训练的 output_dir 对应。
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -12,6 +12,13 @@ CHECKPOINT_PATH="${VALUE_INFER_CHECKPOINT_PATH:-$VALUE_OUTPUT_DIR/checkpoints}"
 BATCH_SIZE="${VALUE_INFER_BATCH_SIZE:-64}"
 N_STEP="${VALUE_INFER_N_STEP:-50}"
 POSITIVE_RATIO="${VALUE_INFER_POSITIVE_RATIO:-0.3}"
+
+# --- 自动备份(原地改 parquet 前保留一份快照)---
+BACKUP_DIR="${DATASET_ROOT}_backup_${TAG}_$(date +%Y%m%d_%H%M%S)"
+echo ">>> 备份数据集: $DATASET_ROOT"
+echo "           → $BACKUP_DIR"
+cp -r "$DATASET_ROOT" "$BACKUP_DIR"
+echo "    备份完成。"
 
 echo ">>> Value infer"
 echo "    dataset:    $HF_REPO  ($DATASET_ROOT)"

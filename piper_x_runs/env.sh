@@ -76,6 +76,23 @@ export VALUE_INFER_BATCH_SIZE="${VALUE_INFER_BATCH_SIZE:-64}"
 export VALUE_INFER_N_STEP="${VALUE_INFER_N_STEP:-50}"
 export VALUE_INFER_POSITIVE_RATIO="${VALUE_INFER_POSITIVE_RATIO:-0.3}"
 
+# --- ACP 策略训练(第 7 步)---
+# indicator_field 自动从 VALUE_INFER_TAG 构造: complementary_info.acp_indicator_<TAG>
+export POLICY_TYPE="${POLICY_TYPE:-smolvla}"
+export POLICY_PRETRAINED_PATH="${POLICY_PRETRAINED_PATH:-lerobot/smolvla_base}"
+export POLICY_TRAIN_STEPS="${POLICY_TRAIN_STEPS:-20000}"
+export POLICY_TRAIN_BATCH_SIZE="${POLICY_TRAIN_BATCH_SIZE:-8}"
+export POLICY_TRAIN_SAVE_FREQ="${POLICY_TRAIN_SAVE_FREQ:-5000}"
+export POLICY_TRAIN_LOG_FREQ="${POLICY_TRAIN_LOG_FREQ:-200}"
+export POLICY_TRAIN_DROPOUT_PROB="${POLICY_TRAIN_DROPOUT_PROB:-0.1}"
+export POLICY_TRAIN_OUTPUT_DIR="${POLICY_TRAIN_OUTPUT_DIR:-outputs/train/piperx_acp_${VALUE_INFER_TAG:-round1}}"
+
+# --- 数据集合并(第 9 步)---
+# MERGE_SOURCE_REPO_IDS: 空格分隔的源 repo_id 列表,例: "fmc3/pickup_round1_300 fmc3/pickup_round2"
+export MERGE_SOURCE_REPO_IDS="${MERGE_SOURCE_REPO_IDS:-}"
+export MERGE_REPO_ID="${MERGE_REPO_ID:-fmc3/pickup_merged}"
+export MERGE_ROOT="${MERGE_ROOT:-}"   # 留空=自动用 DATASET_ROOT 的父目录
+
 # --- 主臂重力补偿调参(★主臂手松后往下掉/扶不住时调这里★)---
 # URDF 是"无夹爪"版,比真臂轻 → 多半需要 tx_ratio>1。留空=用默认。
 # 调法:先升 TX_RATIO(1.0→1.15→1.3…),手感发飘/上漂就回调;

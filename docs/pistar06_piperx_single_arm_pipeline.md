@@ -29,8 +29,10 @@ inloop-record   replay        value-train    value-infer          --acp.enable=t
 | `03_dataset_report.sh` | 1 后 | 数据质检 |
 | `04_replay.sh` | 2（可选）| 在机械臂上回放 episode，目测动作 |
 | `05_value_train_full.sh` | 3 | Pi*0.6 价值函数正式训练 |
-| `06_value_infer.sh` | 4 | 价值推理，回写 value/advantage/indicator 列 |
-| `07_rollout_round2_hil.sh` | 6 | 挂 ACP 策略再采一轮 + 物理示教按钮接管 |
+| `06_value_infer.sh` | 4 | 价值推理，自动备份后回写 value/advantage/indicator 列 |
+| `07_policy_train_acp.sh` | 5 | ACP 策略训练，indicator_field 自动从 TAG 构造 |
+| `08_rollout_round2_hil.sh` | 6 | 挂 ACP 策略再采一轮 + 物理示教按钮接管 |
+| `09_merge_datasets.sh` | 7 | 合并多轮数据集，进入下一轮迭代 |
 
 数据流的关键：
 
@@ -558,6 +560,14 @@ lerobot-value-infer \
 
 ## 4. ACP 策略训练（`lerobot-train --acp.enable=true`）
 
+现成脚本（indicator_field 自动从 `VALUE_INFER_TAG` 构造）：
+
+```bash
+bash piper_x_runs/07_policy_train_acp.sh
+# 或指定 TAG：
+VALUE_INFER_TAG=round1 bash piper_x_runs/07_policy_train_acp.sh
+```
+
 用上一步写好的**二值指示列**训练 advantage-conditioned 策略。`ACPPromptHook` 逐 batch 读该列，把 `\nAdvantage: positive` 或 `\nAdvantage: negative` 拼到 `batch["task"]` 文本后再前向。**因此策略必须支持 task/文本输入**——单臂推荐 `smolvla`（最轻的文本条件 VLA），其它可选 `pi0`/`pi05`/`pi0_fast`。
 
 > 🔗 **列名必须和第 3 步一致**：这里的 `--acp.indicator_field` 要 = 第 3 步写出的 `complementary_info.acp_indicator_round1`。用默认 `complementary_info.acp_indicator` 会因找不到列直接 KeyError。
@@ -614,6 +624,17 @@ accelerate launch --multi_gpu --num_processes=2 $(which lerobot-train) \
 ---
 
 ## 5. 部署 rollout → 合并 → 下一轮（闭环）
+
+现成脚本：
+
+```bash
+# rollout：挂 ACP 策略采下一轮（env.sh 的★第 7 步★段配置 POLICY_PATH / ROLLOUT_*）
+bash piper_x_runs/08_rollout_round2_hil.sh
+
+# 合并多轮：采完 round2 后合并为下一轮训练集
+# 在 env.sh 设好 MERGE_SOURCE_REPO_IDS 和 MERGE_REPO_ID
+bash piper_x_runs/09_merge_datasets.sh
+```
 
 用训练好的策略再录一轮，人随时用 `i` 键接管纠错（接管帧在第 3 步会被 `force_intervention_positive` 强制为正例）：
 

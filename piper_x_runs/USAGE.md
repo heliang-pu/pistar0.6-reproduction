@@ -3,8 +3,20 @@
 > 面向你这台机器:`evo-rl` 环境、PiPER-X 单臂主从、CAN `can_leader`/`can_follower`、双 RealSense(top `420222072816` + left_wrist `347522071712`)。
 > 改参数集中在 [`env.sh`](./env.sh),脚本直接 `bash` 跑。
 
-整条闭环:**采集 → 回放质检 → 训价值 → 价值推理 → 训策略(ACP)→ 部署采下一轮 → 循环变强**。
-先把 **第 0~2 步(遥操+采集+回放)** 跑通即可,后面步骤是把数据变成更强策略。
+整条闭环:**采集 → 回放质检 → 训价值 → 价值推理 → 训策略(ACP)→ 部署采下一轮 → 合并 → 循环变强**。
+先把 **第 0~2 步(遥操+采集)** 跑通即可,后面步骤是把数据变成更强策略。
+
+| 脚本 | 步骤 | 说明 |
+|------|------|------|
+| `01_verify_teleop.sh` | 0 | 遥操自检 |
+| `02_collect_data.sh` | 1 | 人工采集 |
+| `03_dataset_report.sh` | 2 | 数据质检 |
+| `04_replay.sh` | 3(可选) | 回放 episode 目测 |
+| `05_value_train_full.sh` | 4 | Pi*0.6 价值训练 |
+| `06_value_infer.sh` | 5 | 价值推理回写列 |
+| `07_policy_train_acp.sh` | 6 | ACP 策略训练 |
+| `08_rollout_round2_hil.sh` | 7 | 挂策略采下一轮 |
+| `09_merge_datasets.sh` | 8 | 合并多轮数据集 |
 
 ---
 
@@ -143,7 +155,19 @@ lerobot-value-infer \
 
 ---
 
-## 第 6 步:训练优势条件化策略(ACP,需要 GPU)
+## 第 6 步:ACP 策略训练(需要 GPU)
+
+在 `env.sh` 确认 `POLICY_TYPE`/`POLICY_PRETRAINED_PATH`/`POLICY_TRAIN_STEPS`，indicator_field 自动从 `VALUE_INFER_TAG` 构造:
+
+```bash
+bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/07_policy_train_acp.sh
+```
+
+策略 checkpoint 产出在 `outputs/train/piperx_acp_<TAG>/checkpoints/last/pretrained_model`，供第 7 步 rollout 使用。
+
+---
+
+## 第 6 步详情:训练优势条件化策略(ACP,需要 GPU)
 
 策略**必须支持文本/task 输入**(如 smolvla、pi05)。若没装对应 extra:`pip install -e ".[smolvla]"`。
 
@@ -169,11 +193,22 @@ lerobot-train \
 
 ---
 
-## 第 7 步:闭环部署 + 采下一轮
+## 第 7 步:闭环部署 + 采下一轮(rollout)
 
-用训好的策略人在回路部署,采新数据(`--policy.path` 指向 `outputs/train/policy_r1` 的 checkpoint),换个新的 `DATASET_ROOT`/`HF_REPO`,然后:
-- 合并多轮:`lerobot-edit-dataset --repo_id=<合并名> --operation.type=merge --operation.repo_ids="['轮1','轮2']"`
-- 回到第 3 步,用合并后的数据重训价值→推理→训策略。一轮比一轮强。
+在 `env.sh` 的「★第 7 步★」段确认 `POLICY_PATH`/`ROLLOUT_*`，然后:
+
+```bash
+bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/08_rollout_round2_hil.sh
+```
+
+采完后合并多轮数据集:
+
+```bash
+# 在 env.sh 设好 MERGE_SOURCE_REPO_IDS 和 MERGE_REPO_ID
+bash /home/phl/workspace/fmc3-robotlab/piper_x_runs/09_merge_datasets.sh
+```
+
+合并完成后把 `HF_REPO`/`DATASET_ROOT` 改成合并后数据集，提高 `VALUE_INFER_TAG`（round2、round3…），回到第 4 步重跑。一轮比一轮强。
 
 ---
 
